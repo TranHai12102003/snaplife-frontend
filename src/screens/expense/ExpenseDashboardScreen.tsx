@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Wallet, TrendingUp, Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { colors, commonStyles, typography } from '../../theme';
@@ -27,7 +28,7 @@ export const ExpenseDashboardScreen = () => {
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
 
-  const loadData = async (refresh = false) => {
+  const loadData = useCallback(async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
     try {
       // Calculate first & last day of month
@@ -51,15 +52,17 @@ export const ExpenseDashboardScreen = () => {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
   }, [currentMonth, currentYear]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData])
+  );
 
   const onRefresh = useCallback(() => {
     loadData(true);
-  }, [currentMonth, currentYear]);
+  }, [loadData]);
 
   const changeMonth = (direction: -1 | 1) => {
     setCurrentDate((prev) => {

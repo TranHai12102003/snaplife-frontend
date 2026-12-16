@@ -3,6 +3,7 @@ import {
   PostDetailVModel,
   PostCreateRequest,
   PostFilterParams,
+  ReactionActionResponse,
   ReactionType,
   ReactionUserItem,
 } from '../types/post.types';
@@ -50,8 +51,8 @@ export const postApi = {
   reactToPost: async (
     postId: number,
     reactionType: ReactionType
-  ): Promise<ResponseResult> => {
-    const response = await apiClient.post<ResponseResult>(`/api/Reaction/React/${postId}`, {
+  ): Promise<ReactionActionResponse> => {
+    const response = await apiClient.post<ReactionActionResponse>(`/api/Reaction/React/${postId}`, {
       Type: reactionType,
     });
     return response.data;

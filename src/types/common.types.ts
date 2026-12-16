@@ -12,8 +12,6 @@ export interface PaginationModel<T> {
 export interface BaseFilterParams {
   PageNumber?: number;
   PageSize?: number;
-  Search?: string;
-  SortBy?: string;
-  IsAscending?: boolean;
+  SearchString?: string;
+  IsActive?: boolean;
 }
-

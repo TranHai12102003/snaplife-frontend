@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,10 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import {
   LogOut,
@@ -44,14 +46,7 @@ export const ProfileScreen = () => {
     rows.push(myPosts.slice(i, i + 3));
   }
 
-  useEffect(() => {
-    refreshProfile();
-    if (user?.Id) {
-      loadMyPosts(user.Id, 1);
-    }
-  }, [user?.Id]);
-
-  const loadMyPosts = async (userId: string, page: number = 1) => {
+  const loadMyPosts = useCallback(async (userId: string, page: number = 1) => {
     setIsLoadingPosts(true);
     try {
       const res = await postApi.getUserPosts(userId, {
@@ -66,9 +61,24 @@ export const ProfileScreen = () => {
     } finally {
       setIsLoadingPosts(false);
     }
-  };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshProfile();
+      if (user?.Id) {
+        loadMyPosts(user.Id, 1);
+      }
+    }, [user?.Id, refreshProfile, loadMyPosts])
+  );
 
   const handleLogout = () => {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?')) {
+        logout();
+      }
+      return;
+    }
     Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?', [
       { text: 'Hủy', style: 'cancel' },
       { text: 'Đăng xuất', style: 'destructive', onPress: () => logout() },

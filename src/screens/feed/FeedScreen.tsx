@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Camera, Sparkles } from 'lucide-react-native';
 import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
@@ -26,38 +27,60 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation }) => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedReactionPostId, setSelectedReactionPostId] = useState<number | null>(null);
+  const isFetchingRef = useRef(false);
 
-  const fetchFeed = async (pageNumber: number = 1, refresh: boolean = false) => {
+  const fetchFeed = useCallback(async (pageNumber: number = 1, refresh: boolean = false) => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
       if (refresh) setIsRefreshing(true);
+      else if (pageNumber > 1) setIsLoadingMore(true);
+
       const res = await postApi.getFeed({ PageNumber: pageNumber, PageSize: 10 });
+      const incoming = res.Records || [];
 
       if (refresh || pageNumber === 1) {
-        setPosts(res.Records || []);
+        setPosts(incoming);
       } else {
-        setPosts((prev) => [...prev, ...(res.Records || [])]);
+        setPosts((prev) => {
+          const existingIds = new Set(prev.map((p) => p.Id));
+          const uniqueIncoming = incoming.filter((p) => !existingIds.has(p.Id));
+          return [...prev, ...uniqueIncoming];
+        });
       }
 
-      setHasMore((res.Records?.length || 0) >= 10);
+      setHasMore(incoming.length >= 10);
       setPage(pageNumber);
     } catch (error) {
       console.warn('Failed to load feed:', error);
     } finally {
+      isFetchingRef.current = false;
       setIsLoading(false);
       setIsRefreshing(false);
+      setIsLoadingMore(false);
     }
-  };
-
-  useEffect(() => {
-    fetchFeed(1);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchFeed(1);
+    }, [fetchFeed])
+  );
 
   const onRefresh = useCallback(() => {
     fetchFeed(1, true);
-  }, []);
+  }, [fetchFeed]);
+
+  const handleLoadMore = useCallback(() => {
+    if (!isLoading && !isRefreshing && !isLoadingMore && hasMore) {
+      fetchFeed(page + 1);
+    }
+  }, [isLoading, isRefreshing, isLoadingMore, hasMore, page, fetchFeed]);
 
   const handleReact = async (postId: number, reactionType: ReactionType) => {
+    const previousPosts = posts;
     try {
       // Optimistic update
       setPosts((prev) =>
@@ -92,9 +115,25 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation }) => {
         })
       );
 
-      await postApi.reactToPost(postId, reactionType);
+      const res = await postApi.reactToPost(postId, reactionType);
+      if (res.IsSuccess) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.Id === postId
+              ? {
+                  ...p,
+                  UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
+                  LikeCount: res.TotalReactions,
+                }
+              : p
+          )
+        );
+      } else {
+        setPosts(previousPosts);
+      }
     } catch (error) {
       console.warn('Failed to submit reaction:', error);
+      setPosts(previousPosts);
     }
   };
 
@@ -157,6 +196,15 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation }) => {
               tintColor={colors.primary}
               colors={[colors.primary]}
             />
+          }
+          onEndReached={handleLoadMore}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            isLoadingMore ? (
+              <View style={{ paddingVertical: 16 }}>
+                <ActivityIndicator color={colors.primary} size="small" />
+              </View>
+            ) : undefined
           }
           ListEmptyComponent={renderEmpty}
         />

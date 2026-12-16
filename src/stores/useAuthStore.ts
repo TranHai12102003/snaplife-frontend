@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { MeVModel } from '../types/auth.types';
 import { API_CONFIG } from '../constants/config';
 import { authApi } from '../api/authApi';
+import { setUnauthorizedHandler } from '../api/client';
 
 interface AuthState {
   token: string | null;
@@ -115,4 +116,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 }));
+
+// Keep Zustand auth state synchronized whenever Axios catches a 401 Unauthorized
+setUnauthorizedHandler(() => {
+  if (useAuthStore.getState().isAuthenticated) {
+    return useAuthStore.getState().logout();
+  }
+});
 
