@@ -70,6 +70,14 @@ export interface ReactionUserItem {
   User: UserSummary;
 }
 
+export interface ReactionActionResponse {
+  IsSuccess: boolean;
+  Message?: string | null;
+  IsReacted: boolean;
+  CurrentReaction?: ReactionType | null;
+  TotalReactions: number;
+}
+
 export interface PostCreateRequest {
   Content?: string;
   LocationName?: string;
@@ -87,9 +95,11 @@ export interface PostCreateRequest {
 }
 
 export interface PostFilterParams extends BaseFilterParams {
-  AuthorId?: string;
-  Hashtag?: string;
   IsExpenseOnly?: boolean;
+  GroupId?: number;
+  ExpenseCategoryId?: number;
+  MinAmount?: number;
+  MaxAmount?: number;
   FromDate?: string;
   ToDate?: string;
 }

@@ -26,6 +26,8 @@ interface SnapCameraScreenProps {
 
 export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
+  const [imageFileName, setImageFileName] = useState<string>('snap.jpg');
+  const [imageMimeType, setImageMimeType] = useState<string>('image/jpeg');
   const [caption, setCaption] = useState('');
   const [isExpense, setIsExpense] = useState(true);
   const [foodName, setFoodName] = useState('');
@@ -61,7 +63,10 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      setImageUri(asset.uri);
+      setImageFileName(asset.fileName || 'snap.jpg');
+      setImageMimeType(asset.mimeType || 'image/jpeg');
     }
   };
 
@@ -79,7 +84,10 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     });
 
     if (!result.canceled && result.assets?.[0]?.uri) {
-      setImageUri(result.assets[0].uri);
+      const asset = result.assets[0];
+      setImageUri(asset.uri);
+      setImageFileName(asset.fileName || 'snap.jpg');
+      setImageMimeType(asset.mimeType || 'image/jpeg');
     }
   };
 
@@ -93,11 +101,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
     try {
       // 1. Upload photo to media storage
-      const uploadRes = await mediaApi.uploadFile(imageUri, 'snap.jpg', 'image/jpeg', 'snaps');
+      const uploadRes = await mediaApi.uploadFile(imageUri, imageFileName, imageMimeType, 'snaps');
       const fileId = uploadRes.FileId;
 
       // 2. Create post with visual expense details
-      const parsedAmount = isExpense && amount ? parseFloat(amount.replace(/[^0-9]/g, '')) : undefined;
+      const digitsOnly = amount.replace(/[^0-9]/g, '');
+      const parsedAmount = isExpense && digitsOnly ? parseFloat(digitsOnly) : undefined;
 
       const postRes = await postApi.createPost({
         MediaFileIds: [fileId],
@@ -113,6 +122,8 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       if (postRes.IsSuccess) {
         // Reset form & Navigate to Feed
         setImageUri(null);
+        setImageFileName('snap.jpg');
+        setImageMimeType('image/jpeg');
         setCaption('');
         setFoodName('');
         setAmount('');
@@ -122,7 +133,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       }
     } catch (error: any) {
       console.error('Publish error:', error);
-      Alert.alert('Thất bại', 'Đã xảy ra lỗi trong quá trình tải ảnh và đăng bài.');
+      const serverMsg =
+        error?.response?.data?.Message ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'Đã xảy ra lỗi trong quá trình tải ảnh và đăng bài.';
+      Alert.alert('Thất bại', serverMsg);
     } finally {
       setIsPublishing(false);
     }

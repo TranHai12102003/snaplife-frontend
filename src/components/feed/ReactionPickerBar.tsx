@@ -42,7 +42,7 @@ export const ReactionPickerBar: React.FC<ReactionPickerBarProps> = ({
     }))
   ).current;
 
-  const barRef = useRef<View>(null);
+  const barRef = useRef<React.ComponentRef<typeof View>>(null);
 
   useEffect(() => {
     if (visible) {
