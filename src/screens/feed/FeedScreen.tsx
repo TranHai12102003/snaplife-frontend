@@ -294,7 +294,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         setPosts((prev) =>
           prev.map((p) => (p.Id === targetPost.Id ? { ...p, IsPinned: !p.IsPinned } : p))
         );
-        showToast(targetPost.IsPinned ? 'Đã bỏ ghim bài Snap' : 'Đã ghim bài Snap');
+        showToast(
+          targetPost.IsPinned ? 'Đã bỏ ghim khỏi trang cá nhân' : 'Đã ghim lên trang cá nhân'
+        );
       }
     } catch (error) {
       console.warn('Toggle pin failed:', error);
@@ -577,7 +579,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
             >
               <Pin color={colors.primary} size={20} />
               <Text style={styles.sheetRowText}>
-                {ownerMenuPost?.IsPinned ? 'Bỏ ghim Snap' : 'Ghim Snap lên đầu'}
+                {ownerMenuPost?.IsPinned ? 'Bỏ ghim khỏi trang cá nhân' : 'Ghim lên trang cá nhân'}
               </Text>
             </TouchableOpacity>
 

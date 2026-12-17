@@ -231,7 +231,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
             <TouchableOpacity style={styles.sheetRow} onPress={handleTogglePin}>
               <Pin color={colors.primary} size={20} />
               <Text style={styles.sheetRowText}>
-                {post?.IsPinned ? 'Bỏ ghim Snap' : 'Ghim Snap lên đầu'}
+                {post?.IsPinned ? 'Bỏ ghim khỏi trang cá nhân' : 'Ghim lên trang cá nhân'}
               </Text>
             </TouchableOpacity>
 
