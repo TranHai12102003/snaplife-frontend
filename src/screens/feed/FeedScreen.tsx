@@ -8,15 +8,32 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   ListRenderItem,
+  Modal,
+  Pressable,
+  Alert,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
-import { Camera, Sparkles, Wallet, CheckCircle2, RefreshCw, WifiOff, Users } from 'lucide-react-native';
+import {
+  Camera,
+  Sparkles,
+  Wallet,
+  CheckCircle2,
+  RefreshCw,
+  WifiOff,
+  Users,
+  Pin,
+  Edit3,
+  Trash2,
+} from 'lucide-react-native';
 import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
+import { EditPostModal } from '../../components/feed/EditPostModal';
+import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { PostCardSkeleton } from '../../components/common/Skeleton';
 import { postApi } from '../../api/postApi';
 import { relationshipApi } from '../../api/relationshipApi';
@@ -49,6 +66,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedReactionPostId, setSelectedReactionPostId] = useState<number | null>(null);
+  const [ownerMenuPost, setOwnerMenuPost] = useState<PostDetailVModel | null>(null);
+  const [editingPost, setEditingPost] = useState<PostDetailVModel | null>(null);
+  const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
   const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -257,6 +277,61 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     flatListRef.current?.setNativeProps?.({ scrollEnabled: !isOpen });
   }, []);
 
+  const handleOwnerMenuPress = useCallback((targetPost: PostDetailVModel) => {
+    setOwnerMenuPost(targetPost);
+  }, []);
+
+  const handlePhotoPress = useCallback((targetPost: PostDetailVModel) => {
+    setViewingPhotoPost(targetPost);
+  }, []);
+
+  const handleTogglePin = async (targetPost: PostDetailVModel) => {
+    setOwnerMenuPost(null);
+    try {
+      const res = await postApi.togglePin(targetPost.Id);
+      if (res.IsSuccess) {
+        haptics.success();
+        setPosts((prev) =>
+          prev.map((p) => (p.Id === targetPost.Id ? { ...p, IsPinned: !p.IsPinned } : p))
+        );
+        showToast(targetPost.IsPinned ? 'Đã bỏ ghim bài Snap' : 'Đã ghim bài Snap');
+      }
+    } catch (error) {
+      console.warn('Toggle pin failed:', error);
+    }
+  };
+
+  const handleDeletePost = (targetPost: PostDetailVModel) => {
+    setOwnerMenuPost(null);
+    const executeDelete = async () => {
+      try {
+        const res = await postApi.deletePost(targetPost.Id);
+        if (res.IsSuccess) {
+          haptics.success();
+          setPosts((prev) => prev.filter((p) => p.Id !== targetPost.Id));
+          showToast('Đã xóa bài Snap');
+        }
+      } catch (error) {
+        console.warn('Delete post failed:', error);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm('Xóa bài Snap này?\n\nẢnh và khoản chi tiêu gắn kèm sẽ bị xóa.')
+      ) {
+        executeDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Xóa bài Snap', 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa. Bạn chắc chắn chứ?', [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Xóa', style: 'destructive', onPress: executeDelete },
+    ]);
+  };
+
   const renderPostItem: ListRenderItem<PostDetailVModel> = useCallback(
     ({ item }) => (
       <PostCard
@@ -265,9 +340,18 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         onReactionPress={handleReactionPress}
         onQuickReply={handleQuickReply}
         onReactionBarVisibilityChange={handleReactionBarVisibilityChange}
+        onOwnerMenuPress={handleOwnerMenuPress}
+        onPhotoPress={handlePhotoPress}
       />
     ),
-    [handleReact, handleReactionPress, handleQuickReply, handleReactionBarVisibilityChange]
+    [
+      handleReact,
+      handleReactionPress,
+      handleQuickReply,
+      handleReactionBarVisibilityChange,
+      handleOwnerMenuPress,
+      handlePhotoPress,
+    ]
   );
 
   const keyExtractor = useCallback((item: PostDetailVModel) => item.Id.toString(), []);
@@ -458,6 +542,71 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         postId={selectedReactionPostId}
         onClose={() => setSelectedReactionPostId(null)}
       />
+
+      <PhotoViewerModal
+        visible={viewingPhotoPost !== null}
+        post={viewingPhotoPost}
+        onClose={() => setViewingPhotoPost(null)}
+      />
+
+      <EditPostModal
+        visible={editingPost !== null}
+        post={editingPost}
+        onClose={() => setEditingPost(null)}
+        onSaved={(updated) => {
+          setPosts((prev) => prev.map((p) => (p.Id === updated.Id ? updated : p)));
+          showToast('Đã cập nhật bài Snap');
+        }}
+      />
+
+      {/* Owner Action Sheet */}
+      <Modal
+        visible={ownerMenuPost !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOwnerMenuPost(null)}
+      >
+        <View style={styles.sheetBackdrop}>
+          <Pressable style={styles.sheetDismiss} onPress={() => setOwnerMenuPost(null)} />
+          <View style={styles.sheetCard}>
+            <Text style={styles.sheetTitle}>Tùy chọn bài Snap</Text>
+
+            <TouchableOpacity
+              style={styles.sheetRow}
+              onPress={() => ownerMenuPost && handleTogglePin(ownerMenuPost)}
+            >
+              <Pin color={colors.primary} size={20} />
+              <Text style={styles.sheetRowText}>
+                {ownerMenuPost?.IsPinned ? 'Bỏ ghim Snap' : 'Ghim Snap lên đầu'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.sheetRow}
+              onPress={() => {
+                const target = ownerMenuPost;
+                setOwnerMenuPost(null);
+                if (target) setEditingPost(target);
+              }}
+            >
+              <Edit3 color={colors.text} size={20} />
+              <Text style={styles.sheetRowText}>Chỉnh sửa nội dung & chi tiêu</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.sheetRow}
+              onPress={() => ownerMenuPost && handleDeletePost(ownerMenuPost)}
+            >
+              <Trash2 color={colors.owe} size={20} />
+              <Text style={[styles.sheetRowText, { color: colors.owe }]}>Xóa bài Snap</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.sheetCancel} onPress={() => setOwnerMenuPost(null)}>
+              <Text style={styles.sheetCancelText}>Đóng</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -618,5 +767,58 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 13,
     fontWeight: '600',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  sheetDismiss: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  sheetCard: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    padding: spacing.lg,
+    paddingBottom: 28,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  sheetTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 12,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 50,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  sheetRowText: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  sheetCancel: {
+    marginTop: 10,
+    minHeight: 46,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetCancelText: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

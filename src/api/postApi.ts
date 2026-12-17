@@ -2,6 +2,7 @@ import { apiClient } from './client';
 import {
   PostDetailVModel,
   PostCreateRequest,
+  PostUpdateRequest,
   PostFilterParams,
   ReactionActionResponse,
   ReactionType,
@@ -24,6 +25,11 @@ export const postApi = {
 
   createPost: async (payload: PostCreateRequest): Promise<ResponseResult> => {
     const response = await apiClient.post<ResponseResult>('/api/Post/Create', payload);
+    return response.data;
+  },
+
+  updatePost: async (id: number, payload: PostUpdateRequest): Promise<ResponseResult> => {
+    const response = await apiClient.put<ResponseResult>(`/api/Post/Update/${id}`, payload);
     return response.data;
   },
 

@@ -95,6 +95,21 @@ export interface PostCreateRequest {
   GroupId?: number;
 }
 
+export interface PostUpdateRequest {
+  Content?: string;
+  LocationName?: string;
+  Latitude?: number;
+  Longitude?: number;
+  Privacy: PrivacyLevel;
+  IsPinned: boolean;
+  IsExpense: boolean;
+  Amount?: number;
+  Currency: string;
+  FoodName?: string;
+  ExpenseCategoryId?: number;
+  ShowAmountToFriends: boolean;
+}
+
 export interface PostFilterParams extends BaseFilterParams {
   IsExpenseOnly?: boolean;
   GroupId?: number;

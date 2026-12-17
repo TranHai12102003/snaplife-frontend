@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import { Wallet, ChevronLeft, ChevronRight, ReceiptText } from 'lucide-react-native';
 import {
@@ -27,6 +28,8 @@ import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { DashboardSkeleton } from '../../components/common/Skeleton';
 import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
 import { ExpenseVisualCharts } from '../../components/expense/ExpenseVisualCharts';
+import { haptics } from '../../utils/haptics';
+import { MainStackParamList } from '../../navigation/MainNavigator';
 
 type PeriodMode = 'today' | 'week' | 'month';
 
@@ -57,6 +60,7 @@ function computeDateRange(period: PeriodMode, anchorDate: Date): { from: Date; t
 }
 
 export const ExpenseDashboardScreen: React.FC = () => {
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const [period, setPeriod] = useState<PeriodMode>('month');
   const [summary, setSummary] = useState<ExpenseSummaryVModel | null>(null);
   const [calendarDays, setCalendarDays] = useState<FoodCalendarDayVModel[]>([]);
@@ -249,9 +253,16 @@ export const ExpenseDashboardScreen: React.FC = () => {
                 const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl) : null;
                 const isLast = idx === summary.RecentExpenses.length - 1;
                 return (
-                  <View
+                  <TouchableOpacity
                     key={`${item.PostId}-${idx}`}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      haptics.light();
+                      navigation.navigate('PostDetail', { postId: item.PostId });
+                    }}
                     style={[styles.expenseItemRow, isLast && styles.expenseItemRowLast]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Xem chi tiết khoản chi ${item.FoodName || item.CategoryName || ''}`}
                   >
                     {thumb ? (
                       <Image
@@ -276,10 +287,13 @@ export const ExpenseDashboardScreen: React.FC = () => {
                       </Text>
                     </View>
 
-                    <Text style={[styles.itemAmount, tabularNums]}>
-                      -{formatCurrency(item.Amount, item.Currency)}
-                    </Text>
-                  </View>
+                    <View style={styles.itemRight}>
+                      <Text style={[styles.itemAmount, tabularNums]}>
+                        -{formatCurrency(item.Amount, item.Currency)}
+                      </Text>
+                      <ChevronRight color={colors.textMuted} size={15} />
+                    </View>
+                  </TouchableOpacity>
                 );
               })
             ) : (
@@ -441,6 +455,11 @@ const styles = StyleSheet.create({
   itemDate: {
     color: colors.textSecondary,
     fontSize: 12,
+  },
+  itemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   itemAmount: {
     color: colors.primary,

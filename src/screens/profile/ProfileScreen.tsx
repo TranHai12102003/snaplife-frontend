@@ -311,7 +311,17 @@ export const ProfileScreen: React.FC = () => {
                         ? getFullMediaUrl(item.Medias[0].FileUrl)
                         : null;
                       return (
-                        <View key={item.Id} style={styles.gridItem}>
+                        <TouchableOpacity
+                          key={item.Id}
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            haptics.light();
+                            navigation.navigate('PostDetail', { postId: item.Id });
+                          }}
+                          style={styles.gridItem}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Xem chi tiết bài Snap ${item.FoodName || item.Content || ''}`}
+                        >
                           {img ? (
                             <Image
                               source={{ uri: img }}
@@ -333,7 +343,7 @@ export const ProfileScreen: React.FC = () => {
                               <Wallet color={colors.primary} size={13} strokeWidth={2.2} />
                             </View>
                           ) : null}
-                        </View>
+                        </TouchableOpacity>
                       );
                     })}
                     {row.length < 3 &&

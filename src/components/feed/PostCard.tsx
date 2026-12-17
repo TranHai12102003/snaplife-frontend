@@ -18,6 +18,8 @@ import {
   Send,
   Lock,
   Users,
+  Pin,
+  MoreHorizontal,
 } from 'lucide-react-native';
 import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.types';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '../../theme';
@@ -33,6 +35,8 @@ export interface PostCardProps {
   onReactionPress?: (postId: number) => void;
   onQuickReply?: (post: PostDetailVModel, text: string) => void;
   onReactionBarVisibilityChange?: (isOpen: boolean) => void;
+  onOwnerMenuPress?: (post: PostDetailVModel) => void;
+  onPhotoPress?: (post: PostDetailVModel) => void;
 }
 
 export const REACTION_EMOJIS: { type: ReactionType; emoji: string; label: string }[] = [
@@ -54,6 +58,8 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   onReactionPress,
   onQuickReply,
   onReactionBarVisibilityChange,
+  onOwnerMenuPress,
+  onPhotoPress,
 }) => {
   const [showReactions, setShowReactions] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(-1);
@@ -65,6 +71,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const isBarOpen = useRef(false);
   const startTouch = useRef({ x: 0, y: 0 });
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const barLayout = useRef<ReactionBarLayout | null>(null);
   const lastPhotoTapRef = useRef(0);
 
@@ -74,10 +81,11 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const heartTranslateY = useRef(new Animated.Value(0)).current;
 
-  // Ensure timer and scroll lock are always cleaned up on unmount
+  // Ensure timers and scroll lock are always cleaned up on unmount
   useEffect(() => {
     return () => {
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      if (singleTapTimer.current) clearTimeout(singleTapTimer.current);
       if (isBarOpen.current) {
         onReactionBarVisibilityChange?.(false);
       }
@@ -133,16 +141,26 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const handlePhotoPress = () => {
     const now = Date.now();
     if (now - lastPhotoTapRef.current < DOUBLE_TAP_MS) {
+      if (singleTapTimer.current) {
+        clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = null;
+      }
       lastPhotoTapRef.current = 0;
       haptics.medium();
       triggerDoubleTapHeart();
       triggerButtonPop();
-      // Only add Like if user hasn't already liked (never accidentally un-likes on double-tap)
       if (post.UserReaction !== ReactionType.Like) {
         onReact(post.Id, ReactionType.Like);
       }
     } else {
       lastPhotoTapRef.current = now;
+      if (onPhotoPress && mediaUrl) {
+        if (singleTapTimer.current) clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = setTimeout(() => {
+          singleTapTimer.current = null;
+          onPhotoPress(post);
+        }, DOUBLE_TAP_MS);
+      }
     }
   };
 
@@ -315,6 +333,12 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               <Text style={styles.authorName} numberOfLines={1}>
                 {authorDisplayName}
               </Text>
+              {post.IsPinned ? (
+                <View style={styles.pinChip}>
+                  <Pin color={colors.primary} size={11} strokeWidth={2.4} />
+                  <Text style={styles.groupChipText}>Đã ghim</Text>
+                </View>
+              ) : null}
               {post.Privacy === PrivacyLevel.Private ? (
                 <View style={styles.privacyChip}>
                   <Lock color={colors.textSecondary} size={11} />
@@ -341,6 +365,21 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               ) : null}
             </View>
           </View>
+
+          {post.IsOwner && onOwnerMenuPress ? (
+            <TouchableOpacity
+              style={styles.ownerMenuBtn}
+              onPress={() => {
+                haptics.light();
+                onOwnerMenuPress(post);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Tùy chọn bài Snap"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <MoreHorizontal color={colors.textSecondary} size={20} />
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 
@@ -499,17 +538,19 @@ const PostCardComponent: React.FC<PostCardProps> = ({
             </Text>
           </TouchableOpacity>
 
-          {/* Comments Button (>=44pt target) */}
-          <TouchableOpacity
-            style={styles.commentBtn}
-            onPress={() => onCommentPress?.(post.Id)}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel={`${post.CommentCount} bình luận`}
-          >
-            <MessageCircle color={colors.text} size={21} strokeWidth={2} />
-            <Text style={[styles.actionCount, tabularNums]}>{post.CommentCount}</Text>
-          </TouchableOpacity>
+          {/* Comments Button (only rendered when wired to an active handler — no dead control) */}
+          {onCommentPress ? (
+            <TouchableOpacity
+              style={styles.commentBtn}
+              onPress={() => onCommentPress(post.Id)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`${post.CommentCount} bình luận`}
+            >
+              <MessageCircle color={colors.text} size={21} strokeWidth={2} />
+              <Text style={[styles.actionCount, tabularNums]}>{post.CommentCount}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 
@@ -624,6 +665,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radii.pill,
+  },
+  pinChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryTint,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+  },
+  ownerMenuBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -10,
   },
   groupChipText: {
     color: colors.primary,
