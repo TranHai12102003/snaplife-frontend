@@ -16,8 +16,6 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  Camera,
-  Image as ImageIcon,
   X,
   Users,
   Lock,
@@ -39,6 +37,7 @@ import {
 import { Button } from '../../components/common/Button';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
+import { SnapLiveCamera, CapturedSnapPhoto } from '../../components/camera/SnapLiveCamera';
 import { mediaApi } from '../../api/mediaApi';
 import { postApi } from '../../api/postApi';
 import { PrivacyLevel } from '../../types/post.types';
@@ -63,7 +62,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   const [caption, setCaption] = useState('');
   const [locationName, setLocationName] = useState('');
   const [privacy, setPrivacy] = useState<PrivacyLevel>(PrivacyLevel.Friends);
-  const [isExpense, setIsExpense] = useState(true);
+  const [isExpense, setIsExpense] = useState(false);
   const [showAmountToFriends, setShowAmountToFriends] = useState(true);
   const [foodName, setFoodName] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
@@ -99,25 +98,10 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     setAmountRaw(String(next));
   };
 
-  const takePhoto = async () => {
-    const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert('Cấp quyền', 'Vui lòng cấp quyền truy cập máy ảnh để chụp Snap.');
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets?.[0]?.uri) {
-      const asset = result.assets[0];
-      setImageUri(asset.uri);
-      setImageFileName(asset.fileName || 'snap.jpg');
-      setImageMimeType(asset.mimeType || 'image/jpeg');
-    }
+  const handlePhotoCaptured = (photo: CapturedSnapPhoto) => {
+    setImageUri(photo.uri);
+    setImageFileName(photo.fileName);
+    setImageMimeType(photo.mimeType);
   };
 
   const pickImage = async () => {
@@ -147,6 +131,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     setImageMimeType('image/jpeg');
     setCaption('');
     setLocationName('');
+    setIsExpense(false);
     setFoodName('');
     setAmountRaw('');
   };
@@ -276,48 +261,21 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                 </View>
               ) : null}
 
-              {/* Quick Replace Photo Button */}
+              {/* Quick Retake Button (returns to Live Snap Camera) */}
               <TouchableOpacity
                 style={styles.retakeBtn}
-                onPress={pickImage}
+                onPress={handleCancelDraft}
                 accessibilityRole="button"
-                accessibilityLabel="Chọn ảnh khác"
+                accessibilityLabel="Chụp lại ảnh khác"
               >
                 <RotateCcw color={colors.text} size={16} />
               </TouchableOpacity>
             </View>
           ) : (
-            <View style={styles.pickerBox}>
-              <View style={styles.pickerIconBadge}>
-                <Camera color={colors.primary} size={36} />
-              </View>
-              <Text style={styles.pickerTitle}>Chụp khoảnh khắc ngay</Text>
-              <Text style={styles.pickerSubtitle}>
-                Chụp đồ ăn, cà phê hoặc hóa đơn để chia sẻ cùng bạn bè và tự động ghi chi tiêu
-              </Text>
-
-              <View style={styles.pickerButtonRow}>
-                <TouchableOpacity
-                  style={styles.pickActionBtn}
-                  onPress={takePhoto}
-                  accessibilityRole="button"
-                  accessibilityLabel="Mở máy ảnh chụp Snap"
-                >
-                  <Camera color={colors.onPrimary} size={20} />
-                  <Text style={styles.pickActionText}>Máy ảnh</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.pickActionBtn, styles.pickActionSecondary]}
-                  onPress={pickImage}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chọn ảnh từ thư viện"
-                >
-                  <ImageIcon color={colors.text} size={20} />
-                  <Text style={[styles.pickActionText, { color: colors.text }]}>Thư viện</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <SnapLiveCamera
+              onPhotoCaptured={handlePhotoCaptured}
+              onPickGallery={pickImage}
+            />
           )}
 
           {/* Compose Form (Only when photo is selected) */}
@@ -592,73 +550,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pickerBox: {
-    width: '100%',
-    aspectRatio: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  pickerIconBadge: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.base,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-  },
-  pickerTitle: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  pickerSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: 'center',
-    marginBottom: spacing.xl,
-  },
-  pickerButtonRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  pickActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-    minHeight: 48,
-    paddingHorizontal: 20,
-    borderRadius: radii.md,
-  },
-  pickActionSecondary: {
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pickActionText: {
-    color: colors.onPrimary,
-    fontWeight: '700',
-    fontSize: 14,
-    marginLeft: 8,
-  },
   imagePreviewContainer: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: radii.xl,
+    borderRadius: 28,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
     marginBottom: spacing.base,
     position: 'relative',
   },
