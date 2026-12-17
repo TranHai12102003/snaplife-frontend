@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true
     },
@@ -24,7 +24,13 @@
     "plugins": [
       "expo-image",
       "expo-secure-store",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép SnapLife sử dụng máy ảnh để chụp khoảnh khắc và món ăn cùng bạn bè."
+        }
+      ]
     ]
   }
 }

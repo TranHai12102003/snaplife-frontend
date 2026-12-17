@@ -59,12 +59,28 @@ export const getFullMediaUrl = (url?: string | null): string => {
   return `${baseUrl}${relativePath}`;
 };
 
+const ISO_NO_TZ_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/;
+
+/**
+ * Parse a backend timestamp safely as UTC when the server omits the trailing 'Z'
+ * (common with SQL Server datetime2 -> DateTimeKind.Unspecified).
+ */
+export const parseServerDate = (dateInput?: string | Date | null): Date | null => {
+  if (!dateInput) return null;
+  if (dateInput instanceof Date) return dateInput;
+
+  const trimmed = dateInput.trim();
+  const normalized = ISO_NO_TZ_REGEX.test(trimmed) ? `${trimmed}Z` : trimmed;
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 /**
  * Format relative time for posts/comments (e.g., "5 phút trước", "2 giờ trước")
  */
 export const formatRelativeTime = (dateStr?: string | null): string => {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
+  const date = parseServerDate(dateStr);
+  if (!date) return '';
   const now = new Date();
   const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 
@@ -80,10 +96,10 @@ export const formatRelativeTime = (dateStr?: string | null): string => {
 };
 
 /**
- * Format Date object or ISO string to dd/MM/yyyy
+ * Format Date object or ISO string to dd/MM/yyyy in local timezone
  */
 export const formatDate = (dateInput?: string | Date | null): string => {
-  if (!dateInput) return '';
-  const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  const date = parseServerDate(dateInput);
+  if (!date) return '';
   return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };

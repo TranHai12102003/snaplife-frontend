@@ -23,7 +23,7 @@ import {
 } from '../../theme';
 import { expenseApi } from '../../api/expenseApi';
 import { ExpenseSummaryVModel, FoodCalendarDayVModel } from '../../types/expense.types';
-import { formatCurrency, getFullMediaUrl } from '../../utils/formatters';
+import { formatCurrency, formatDate, getFullMediaUrl } from '../../utils/formatters';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { DashboardSkeleton } from '../../components/common/Skeleton';
 import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
@@ -282,8 +282,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
                         {item.FoodName || item.Content || item.CategoryName || 'Chi tiêu'}
                       </Text>
                       <Text style={styles.itemDate} numberOfLines={1}>
-                        {new Date(item.CreatedDate).toLocaleDateString('vi-VN')} •{' '}
-                        {item.CategoryName || 'Khác'}
+                        {formatDate(item.CreatedDate)} • {item.CategoryName || 'Khác'}
                       </Text>
                     </View>
 

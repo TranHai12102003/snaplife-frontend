@@ -333,7 +333,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               <Text style={styles.authorName} numberOfLines={1}>
                 {authorDisplayName}
               </Text>
-              {post.IsPinned ? (
+              {post.IsPinned && post.IsOwner ? (
                 <View style={styles.pinChip}>
                   <Pin color={colors.primary} size={11} strokeWidth={2.4} />
                   <Text style={styles.groupChipText}>Đã ghim</Text>
