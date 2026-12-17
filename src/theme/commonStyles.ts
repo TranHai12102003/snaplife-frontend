@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { colors } from './colors';
-import { spacing } from './spacing';
+import { radii, spacing } from './spacing';
 
 export const commonStyles = StyleSheet.create({
   // Screen & Containers
@@ -30,7 +30,7 @@ export const commonStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.base,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     width: '100%',
@@ -39,21 +39,23 @@ export const commonStyles = StyleSheet.create({
   },
   screenHeaderTitle: {
     fontSize: 22,
+    lineHeight: 28,
     fontWeight: '800',
     color: colors.text,
+    letterSpacing: -0.2,
   },
 
   // Cards & Surfaces
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 24,
+    borderRadius: radii.xl,
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
   },
   cardLight: {
     backgroundColor: colors.surfaceLight,
-    borderRadius: 16,
+    borderRadius: radii.md,
     padding: spacing.base,
     borderWidth: 1,
     borderColor: colors.border,
@@ -79,10 +81,10 @@ export const commonStyles = StyleSheet.create({
 
   // Feedback & Banners
   errorBanner: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    backgroundColor: colors.oweBg,
     borderWidth: 1,
     borderColor: colors.error,
-    borderRadius: 12,
+    borderRadius: radii.md,
     padding: spacing.md,
     marginBottom: spacing.base,
   },
@@ -98,10 +100,10 @@ export const commonStyles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: colors.surfaceLight,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryTint,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.photoPillBorder,
   },
   pillBadgeText: {
     color: colors.primary,

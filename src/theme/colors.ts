@@ -1,29 +1,62 @@
+/**
+ * SnapLife Semantic Color Tokens — OLED Dark-First (Source of Truth)
+ * Aligned with design-system/snaplife/MASTER.md & tokens.json
+ * All normal text colors verified >= 4.5:1 WCAG AA contrast on dark surfaces.
+ */
 export const colors = {
-  // Backgrounds
-  background: '#0F0F12',
-  surface: '#1A1A22',
-  surfaceLight: '#262633',
-  border: '#2E2E3E',
+  // Surfaces & Canvas (OLED-friendly deep dark)
+  background: '#0C0C0F',
+  surface: '#16161D',
+  surfaceLight: '#22222D',
+  surfaceHover: '#2B2B38',
+  border: '#2A2A37',
+  borderStrong: '#3E3E52',
 
-  // Primary brand (Locket-style warm gold/yellow vibrant accent)
+  // Brand (Locket-style Warm Snap Gold + Social Rose)
   primary: '#FFC837',
+  primaryPressed: '#F0B41C',
   primaryDark: '#FF8008',
-  secondary: '#FF3366',
+  primaryTint: 'rgba(255, 200, 55, 0.16)',
+  onPrimary: '#0C0C0F',
+  secondary: '#FF5C77',
+  secondaryTint: 'rgba(255, 92, 119, 0.16)',
 
-  // Text
-  text: '#FFFFFF',
-  textSecondary: '#A0A0B0',
-  textMuted: '#68687A',
+  // Text (WCAG AA compliant on #16161D surface)
+  text: '#F8FAFC',
+  textSecondary: '#B4B4C7',
+  textMuted: '#8E8EA6', // 5.3:1 on #16161D
+
+  // Financial Semantics (Split Bill & Expense)
+  receive: '#34D399',
+  receiveBg: 'rgba(52, 211, 153, 0.15)',
+  owe: '#FB7185',
+  oweBg: 'rgba(251, 113, 133, 0.16)',
+  pending: '#FBBF24',
+  pendingBg: 'rgba(251, 191, 36, 0.16)',
 
   // System & Feedback
-  success: '#10B981',
-  error: '#EF4444',
-  warning: '#F59E0B',
-  info: '#3B82F6',
+  success: '#34D399',
+  error: '#FB7185',
+  warning: '#FBBF24',
+  info: '#60A5FA',
+  infoBg: 'rgba(96, 165, 250, 0.15)',
 
-  // Overlays
-  overlay: 'rgba(0, 0, 0, 0.7)',
-  cardGlass: 'rgba(26, 26, 34, 0.85)',
-};
+  // Overlays & Photo Pills
+  overlay: 'rgba(0, 0, 0, 0.72)',
+  cardGlass: 'rgba(22, 22, 29, 0.88)',
+  photoPill: 'rgba(12, 12, 15, 0.80)',
+  photoPillBorder: 'rgba(255, 200, 55, 0.35)',
+
+  // Category Palette (always pair with CategoryIcon + label)
+  categories: {
+    breakfast: '#FBBF24',
+    lunch: '#FB923C',
+    dinner: '#F472B6',
+    coffee: '#C084FC',
+    groceries: '#34D399',
+    transport: '#60A5FA',
+    shopping: '#94A3B8',
+  },
+} as const;
 
 export type Colors = typeof colors;

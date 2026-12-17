@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,13 +8,16 @@ import {
   FlatList,
   ActivityIndicator,
   Pressable,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { X } from 'lucide-react-native';
 import { postApi } from '../../api/postApi';
-import { ReactionType, ReactionUserItem } from '../../types/post.types';
-import { colors, typography } from '../../theme';
+import { ReactionUserItem } from '../../types/post.types';
+import { colors, radii, tabularNums, touchTarget, typography } from '../../theme';
 import { getFullMediaUrl } from '../../utils/formatters';
+import { haptics } from '../../utils/haptics';
 import { REACTION_EMOJIS } from './PostCard';
 
 interface ReactionListModalProps {
@@ -22,6 +25,8 @@ interface ReactionListModalProps {
   postId: number | null;
   onClose: () => void;
 }
+
+const DISMISS_DRAG_THRESHOLD = 90;
 
 export const ReactionListModal: React.FC<ReactionListModalProps> = ({
   visible,
@@ -32,14 +37,64 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [selectedTab, setSelectedTab] = useState<number | 'all'>('all');
 
+  const sheetTranslateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const dismissSheet = () => {
+    Animated.timing(sheetTranslateY, {
+      toValue: 420,
+      duration: 180,
+      useNativeDriver: true,
+    }).start(() => {
+      onCloseRef.current();
+    });
+  };
+
+  // Drag-to-dismiss responder attached to handle & header area
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_evt, gesture) =>
+        gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_evt, gesture) => {
+        if (gesture.dy > 0) {
+          sheetTranslateY.setValue(gesture.dy);
+        }
+      },
+      onPanResponderRelease: (_evt, gesture) => {
+        if (gesture.dy > DISMISS_DRAG_THRESHOLD || gesture.vy > 0.8) {
+          haptics.light();
+          dismissSheet();
+        } else {
+          Animated.spring(sheetTranslateY, {
+            toValue: 0,
+            friction: 7,
+            tension: 120,
+            useNativeDriver: true,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(sheetTranslateY, {
+          toValue: 0,
+          friction: 7,
+          tension: 120,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
+
   useEffect(() => {
     if (visible && postId) {
+      sheetTranslateY.setValue(0);
       fetchReactions(postId);
     } else {
       setReactions([]);
       setSelectedTab('all');
     }
-  }, [visible, postId]);
+  }, [visible, postId, sheetTranslateY]);
 
   const fetchReactions = async (id: number) => {
     setIsLoading(true);
@@ -54,13 +109,11 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
     }
   };
 
-  // Group reaction counts by type
   const reactionCounts = reactions.reduce<Record<number, number>>((acc, item) => {
     acc[item.Type] = (acc[item.Type] || 0) + 1;
     return acc;
   }, {});
 
-  // Active filter tabs (only include types that have at least 1 reaction)
   const activeTabs: { key: number | 'all'; label: string; count: number }[] = [
     { key: 'all', label: 'Tất cả', count: reactions.length },
     ...REACTION_EMOJIS.filter((r) => (reactionCounts[r.type] || 0) > 0).map((r) => ({
@@ -83,7 +136,7 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
       <View style={styles.userRow}>
         <View style={styles.avatarWrapper}>
           {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} />
+            <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
           ) : (
             <View style={[styles.avatar, styles.avatarPlaceholder]}>
               <Text style={styles.avatarInitial}>
@@ -91,7 +144,6 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
               </Text>
             </View>
           )}
-          {/* Reaction Badge at bottom-right of avatar */}
           <View style={styles.userReactionBadge}>
             <Text style={styles.userReactionEmoji}>{emojiInfo?.emoji || '❤️'}</Text>
           </View>
@@ -118,14 +170,36 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-          {/* Header */}
-          <View style={styles.header}>
-            <Text style={styles.title}>Biểu cảm</Text>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <X color={colors.textSecondary} size={20} />
-            </TouchableOpacity>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={styles.backdropDismissArea}
+          onPress={dismissSheet}
+          accessibilityLabel="Đóng danh sách biểu cảm"
+        />
+        <Animated.View
+          style={[
+            styles.modalContent,
+            { transform: [{ translateY: sheetTranslateY }] },
+          ]}
+        >
+          {/* Draggable Handle + Header */}
+          <View {...panResponder.panHandlers}>
+            <View style={styles.dragHandleWrap}>
+              <View style={styles.dragHandle} />
+            </View>
+
+            <View style={styles.header}>
+              <Text style={styles.title}>Biểu cảm</Text>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={dismissSheet}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng danh sách biểu cảm"
+                hitSlop={touchTarget.hitSlopSm}
+              >
+                <X color={colors.textSecondary} size={20} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Filter Tabs */}
@@ -141,10 +215,19 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
                 return (
                   <TouchableOpacity
                     style={[styles.tabItem, isActive && styles.tabItemActive]}
-                    onPress={() => setSelectedTab(item.key)}
+                    onPress={() => {
+                      haptics.selection();
+                      setSelectedTab(item.key);
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
                   >
                     <Text
-                      style={[styles.tabLabel, isActive && styles.tabLabelActive]}
+                      style={[
+                        styles.tabLabel,
+                        tabularNums,
+                        isActive && styles.tabLabelActive,
+                      ]}
                     >
                       {item.label} {item.count}
                     </Text>
@@ -172,8 +255,8 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
               }
             />
           )}
-        </Pressable>
-      </Pressable>
+        </Animated.View>
+      </View>
     </Modal>
   );
 };
@@ -181,26 +264,44 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: colors.overlay,
     justifyContent: 'flex-end',
+  },
+  backdropDismissArea: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   modalContent: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '70%',
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    maxHeight: '72%',
     minHeight: 320,
     paddingBottom: 24,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
+  },
+  dragHandleWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  dragHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingLeft: 20,
+    paddingRight: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -209,9 +310,11 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   closeBtn: {
-    padding: 6,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceLight,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabsContainer: {
     borderBottomWidth: 1,
@@ -224,12 +327,16 @@ const styles = StyleSheet.create({
   },
   tabItem: {
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
+    minHeight: 36,
+    justifyContent: 'center',
+    borderRadius: radii.pill,
     backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   tabItemActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   tabLabel: {
     fontSize: 13,
@@ -237,7 +344,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
   },
   tabLabelActive: {
-    color: '#000000',
+    color: colors.onPrimary,
     fontWeight: '700',
   },
   listContent: {
@@ -313,4 +420,3 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 });
-

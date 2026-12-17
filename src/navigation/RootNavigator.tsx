@@ -3,7 +3,7 @@ import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { useAuthStore } from '../stores/useAuthStore';
 import { AuthNavigator } from './AuthNavigator';
-import { AppTabs } from './AppTabs';
+import { MainNavigator } from './MainNavigator';
 import { colors } from '../theme';
 
 const navTheme = {
@@ -37,7 +37,7 @@ export const RootNavigator = () => {
 
   return (
     <NavigationContainer theme={navTheme}>
-      {isAuthenticated ? <AppTabs /> : <AuthNavigator />}
+      {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
     </NavigationContainer>
   );
 };
