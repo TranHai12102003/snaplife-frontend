@@ -4,12 +4,14 @@ import { NavigatorScreenParams } from '@react-navigation/native';
 import { AppTabs, AppTabsParamList } from './AppTabs';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { FriendsScreen } from '../screens/friends/FriendsScreen';
+import { PostDetailScreen } from '../screens/post/PostDetailScreen';
 import { colors } from '../theme';
 
 export type MainStackParamList = {
   Tabs: NavigatorScreenParams<AppTabsParamList>;
   Profile: undefined;
   Friends: undefined;
+  PostDetail: { postId: number };
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -25,6 +27,7 @@ export const MainNavigator = () => {
       <Stack.Screen name="Tabs" component={AppTabs} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="Friends" component={FriendsScreen} />
+      <Stack.Screen name="PostDetail" component={PostDetailScreen} />
     </Stack.Navigator>
   );
 };
