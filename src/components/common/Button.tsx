@@ -7,7 +7,7 @@ import {
   ViewStyle,
   TextStyle,
 } from 'react-native';
-import { colors } from '../../theme';
+import { colors, radii, touchTarget } from '../../theme';
 
 interface ButtonProps {
   title: string;
@@ -19,6 +19,7 @@ interface ButtonProps {
   style?: ViewStyle;
   textStyle?: TextStyle;
   icon?: React.ReactNode;
+  accessibilityLabel?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -31,24 +32,29 @@ export const Button: React.FC<ButtonProps> = ({
   style,
   textStyle,
   icon,
+  accessibilityLabel,
 }) => {
   const isInteractive = !disabled && !isLoading;
 
   return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.82}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || title}
+      accessibilityState={{ disabled: !isInteractive, busy: isLoading }}
+      disabled={!isInteractive}
       onPress={isInteractive ? onPress : undefined}
       style={[
         styles.base,
         styles[variant],
         styles[`size_${size}`],
-        disabled && styles.disabled,
+        !isInteractive && styles.disabled,
         style,
       ]}
     >
       {isLoading ? (
         <ActivityIndicator
-          color={variant === 'outline' || variant === 'ghost' ? colors.primary : '#000000'}
+          color={variant === 'primary' ? colors.onPrimary : colors.primary}
           size="small"
         />
       ) : (
@@ -73,16 +79,19 @@ export const Button: React.FC<ButtonProps> = ({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: 14,
+    borderRadius: radii.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: touchTarget.minSize,
   },
   primary: {
     backgroundColor: colors.primary,
   },
   secondary: {
     backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   outline: {
     backgroundColor: 'transparent',
@@ -93,28 +102,29 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   size_small: {
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 16,
-    borderRadius: 10,
+    borderRadius: radii.sm,
   },
   size_medium: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 20,
   },
   size_large: {
-    paddingVertical: 18,
+    paddingVertical: 15,
     paddingHorizontal: 24,
-    borderRadius: 18,
+    borderRadius: radii.md,
+    minHeight: 52,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
   textBase: {
     fontWeight: '700',
     textAlign: 'center',
   },
   text_primary: {
-    color: '#000000',
+    color: colors.onPrimary,
   },
   text_secondary: {
     color: colors.text,
@@ -127,12 +137,14 @@ const styles = StyleSheet.create({
   },
   textSize_small: {
     fontSize: 13,
+    lineHeight: 18,
   },
   textSize_medium: {
     fontSize: 15,
+    lineHeight: 20,
   },
   textSize_large: {
-    fontSize: 17,
+    fontSize: 16,
+    lineHeight: 22,
   },
 });
-

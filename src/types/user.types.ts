@@ -33,6 +33,7 @@ export interface UserProfileVModel {
 export interface UpdateProfileRequest {
   FirstName?: string;
   LastName?: string;
+  AvatarUrl?: string;
   Bio?: string;
   Address?: string;
   Sex?: boolean | null;
@@ -49,9 +50,25 @@ export interface UserSummaryVModel {
   IsVerified: boolean;
   IsFollowing: boolean;
   IsFriend: boolean;
+  HasSentFriendRequest?: boolean;
 }
 
 export interface UserSearchFilterVModel extends BaseFilterParams {
   Keyword?: string;
 }
 
+export interface FriendRequestItemVModel {
+  RequestId: number;
+  SenderId: string;
+  SenderUserName?: string;
+  SenderFullName?: string;
+  SenderAvatarUrl?: string;
+  CreatedDate?: string;
+}
+
+export interface RelationshipActionResponse {
+  IsSuccess: boolean;
+  Message?: string | null;
+  Type?: number | null;
+  Status?: number | null;
+}

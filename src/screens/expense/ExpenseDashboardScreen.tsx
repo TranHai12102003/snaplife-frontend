@@ -6,18 +6,58 @@ import {
   ScrollView,
   RefreshControl,
   TouchableOpacity,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { Wallet, TrendingUp, Calendar, ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { colors, commonStyles, typography } from '../../theme';
+import { Wallet, ChevronLeft, ChevronRight, ReceiptText } from 'lucide-react-native';
+import {
+  colors,
+  commonStyles,
+  radii,
+  spacing,
+  tabularNums,
+  touchTarget,
+  typography,
+} from '../../theme';
 import { expenseApi } from '../../api/expenseApi';
 import { ExpenseSummaryVModel, FoodCalendarDayVModel } from '../../types/expense.types';
-import { formatCurrency, formatDate, getFullMediaUrl } from '../../utils/formatters';
+import { formatCurrency, getFullMediaUrl } from '../../utils/formatters';
+import { CategoryIcon } from '../../components/common/CategoryIcon';
+import { DashboardSkeleton } from '../../components/common/Skeleton';
+import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
+import { ExpenseVisualCharts } from '../../components/expense/ExpenseVisualCharts';
 
-export const ExpenseDashboardScreen = () => {
+type PeriodMode = 'today' | 'week' | 'month';
+
+const PERIOD_TABS: { key: PeriodMode; label: string }[] = [
+  { key: 'today', label: 'Hôm nay' },
+  { key: 'week', label: 'Tuần này' },
+  { key: 'month', label: 'Tháng này' },
+];
+
+function computeDateRange(period: PeriodMode, anchorDate: Date): { from: Date; to: Date } {
+  const now = new Date();
+  if (period === 'today') {
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+    const to = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    return { from, to };
+  }
+  if (period === 'week') {
+    const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+    const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek, 0, 0, 0);
+    const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 6, 23, 59, 59);
+    return { from, to };
+  }
+  const year = anchorDate.getFullYear();
+  const month = anchorDate.getMonth();
+  const from = new Date(year, month, 1, 0, 0, 0);
+  const to = new Date(year, month + 1, 0, 23, 59, 59);
+  return { from, to };
+}
+
+export const ExpenseDashboardScreen: React.FC = () => {
+  const [period, setPeriod] = useState<PeriodMode>('month');
   const [summary, setSummary] = useState<ExpenseSummaryVModel | null>(null);
   const [calendarDays, setCalendarDays] = useState<FoodCalendarDayVModel[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -28,31 +68,32 @@ export const ExpenseDashboardScreen = () => {
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
 
-  const loadData = useCallback(async (refresh = false) => {
-    if (refresh) setIsRefreshing(true);
-    try {
-      // Calculate first & last day of month
-      const fromDate = new Date(currentYear, currentMonth - 1, 1).toISOString();
-      const toDate = new Date(currentYear, currentMonth, 0, 23, 59, 59).toISOString();
+  const loadData = useCallback(
+    async (refresh = false) => {
+      if (refresh) setIsRefreshing(true);
+      try {
+        const { from, to } = computeDateRange(period, currentDate);
 
-      const [summaryRes, calendarRes] = await Promise.all([
-        expenseApi.getSummary(fromDate, toDate),
-        expenseApi.getFoodCalendar(currentYear, currentMonth),
-      ]);
+        const [summaryRes, calendarRes] = await Promise.all([
+          expenseApi.getSummary(from.toISOString(), to.toISOString()),
+          expenseApi.getFoodCalendar(currentYear, currentMonth),
+        ]);
 
-      if (summaryRes.IsSuccess && summaryRes.Data) {
-        setSummary(summaryRes.Data);
+        if (summaryRes.IsSuccess && summaryRes.Data) {
+          setSummary(summaryRes.Data);
+        }
+        if (calendarRes.IsSuccess && calendarRes.Data) {
+          setCalendarDays(calendarRes.Data);
+        }
+      } catch (error) {
+        console.warn('Failed to load expense summary:', error);
+      } finally {
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
-      if (calendarRes.IsSuccess && calendarRes.Data) {
-        setCalendarDays(calendarRes.Data);
-      }
-    } catch (error) {
-      console.warn('Failed to load expense summary:', error);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [currentMonth, currentYear]);
+    },
+    [period, currentDate, currentYear, currentMonth]
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -66,35 +107,75 @@ export const ExpenseDashboardScreen = () => {
 
   const changeMonth = (direction: -1 | 1) => {
     setCurrentDate((prev) => {
-      const newD = new Date(prev);
-      newD.setMonth(prev.getMonth() + direction);
-      return newD;
+      const next = new Date(prev);
+      next.setMonth(prev.getMonth() + direction);
+      return next;
     });
   };
 
+  const heroSubtitle =
+    period === 'today'
+      ? 'Tổng chi tiêu hôm nay'
+      : period === 'week'
+      ? 'Tổng chi tiêu tuần này'
+      : `Tổng chi tiêu Tháng ${currentMonth}/${currentYear}`;
+
   return (
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
-      {/* Header with Month Selector */}
+      {/* Header with Period Switcher & Month Selector */}
       <View style={styles.header}>
-        <Text style={[typography.h2, { marginBottom: 10 }]}>Chi tiêu thị giác</Text>
+        <Text style={[typography.h2, { marginBottom: 12 }]}>Chi tiêu thị giác</Text>
 
-        <View style={[commonStyles.rowBetween, styles.monthSelector]}>
-          <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.arrowBtn}>
-            <ChevronLeft color={colors.text} size={20} />
-          </TouchableOpacity>
-          <Text style={styles.monthText}>
-            Tháng {currentMonth}/{currentYear}
-          </Text>
-          <TouchableOpacity onPress={() => changeMonth(1)} style={styles.arrowBtn}>
-            <ChevronRight color={colors.text} size={20} />
-          </TouchableOpacity>
+        {/* Period Segmented Tabs */}
+        <View style={styles.periodBar}>
+          {PERIOD_TABS.map((tab) => {
+            const active = period === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.periodTab, active && styles.periodTabActive]}
+                onPress={() => setPeriod(tab.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.periodTabText, active && styles.periodTabTextActive]}>
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
+
+        {/* Month Selector (shown in Month mode, >=44pt arrows) */}
+        {period === 'month' ? (
+          <View style={[commonStyles.rowBetween, styles.monthSelector]}>
+            <TouchableOpacity
+              onPress={() => changeMonth(-1)}
+              style={styles.arrowBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Tháng trước"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <ChevronLeft color={colors.text} size={20} />
+            </TouchableOpacity>
+            <Text style={[styles.monthText, tabularNums]}>
+              Tháng {currentMonth}/{currentYear}
+            </Text>
+            <TouchableOpacity
+              onPress={() => changeMonth(1)}
+              style={styles.arrowBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Tháng sau"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <ChevronRight color={colors.text} size={20} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
 
       {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator color={colors.primary} size="large" />
-        </View>
+        <DashboardSkeleton />
       ) : (
         <ScrollView
           contentContainerStyle={commonStyles.scrollContent}
@@ -107,17 +188,17 @@ export const ExpenseDashboardScreen = () => {
             />
           }
         >
-          {/* Main Stats Card */}
-          <View style={[commonStyles.card, { marginBottom: 20 }]}>
+          {/* Main Hero Stats Card */}
+          <View style={[commonStyles.card, styles.heroCard]}>
             <View style={[commonStyles.row, { marginBottom: 8 }]}>
               <View style={styles.statIconBadge}>
-                <Wallet color={colors.primary} size={24} />
+                <Wallet color={colors.primary} size={20} />
               </View>
-              <Text style={styles.statSubtitle}>Tổng chi tiêu tháng</Text>
+              <Text style={styles.statSubtitle}>{heroSubtitle}</Text>
             </View>
 
-            <Text style={styles.totalAmount}>
-              {formatCurrency(summary?.TotalAmount || 0)}
+            <Text style={typography.displayAmount}>
+              {formatCurrency(summary?.TotalAmount || 0, summary?.Currency)}
             </Text>
 
             <View style={styles.statsDivider} />
@@ -125,72 +206,63 @@ export const ExpenseDashboardScreen = () => {
             <View style={styles.statsRow}>
               <View style={styles.statCol}>
                 <Text style={styles.statColLabel}>Trung bình / ngày</Text>
-                <Text style={styles.statColValue}>
-                  {formatCurrency(summary?.DailyAverage || 0)}
+                <Text style={[styles.statColValue, tabularNums]}>
+                  {formatCurrency(summary?.DailyAverage || 0, summary?.Currency)}
                 </Text>
               </View>
               <View style={styles.statCol}>
                 <Text style={styles.statColLabel}>Số lần chi</Text>
-                <Text style={styles.statColValue}>{summary?.TotalExpenses || 0} lần</Text>
+                <Text style={[styles.statColValue, tabularNums]}>
+                  {summary?.TotalExpenses || 0} lần
+                </Text>
               </View>
             </View>
           </View>
 
-          {/* Category Breakdown */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Phân bổ theo danh mục</Text>
+          {/* Accessible Category Distribution + Weekly Bar Chart */}
+          <ExpenseVisualCharts
+            categories={summary?.Categories || []}
+            calendarDays={calendarDays}
+            showWeeklyTab={period === 'month'}
+          />
 
-            {summary?.Categories && Array.isArray(summary.Categories) && summary.Categories.length > 0 ? (
-              summary.Categories.map((cat, idx) => (
-                <View key={idx} style={styles.categoryItem}>
-                  <View style={styles.categoryHeader}>
-                    <View style={styles.categoryTitleRow}>
-                      <Text style={styles.categoryIcon}>{cat.Icon || '🏷️'}</Text>
-                      <Text style={styles.categoryName}>{cat.CategoryName}</Text>
-                    </View>
-                    <View style={styles.categoryAmountRow}>
-                      <Text style={styles.categoryAmount}>
-                        {formatCurrency(cat.TotalAmount)}
-                      </Text>
-                      <Text style={styles.categoryPercent}>
-                        {cat.Percentage.toFixed(1)}%
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Progress Bar */}
-                  <View style={styles.progressBarBg}>
-                    <View
-                      style={[
-                        styles.progressBarFill,
-                        {
-                          width: `${Math.min(cat.Percentage, 100)}%`,
-                          backgroundColor: cat.Color || colors.primary,
-                        },
-                      ]}
-                    />
-                  </View>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.emptyText}>Chưa có phát sinh chi tiêu trong tháng này.</Text>
-            )}
-          </View>
+          {/* Visual Food Calendar (Monthly view) */}
+          {period === 'month' ? (
+            <FoodCalendarGrid
+              year={currentYear}
+              month={currentMonth}
+              days={calendarDays}
+            />
+          ) : null}
 
           {/* Recent Visual Expense Items */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Lịch sử món ăn & Snap chi tiêu</Text>
+            <View style={[commonStyles.row, { gap: 8, marginBottom: spacing.base }]}>
+              <ReceiptText color={colors.primary} size={18} />
+              <Text style={styles.sectionTitle}>Lịch sử món ăn & Snap chi tiêu</Text>
+            </View>
 
-            {summary?.RecentExpenses && Array.isArray(summary.RecentExpenses) && summary.RecentExpenses.length > 0 ? (
+            {summary?.RecentExpenses &&
+            Array.isArray(summary.RecentExpenses) &&
+            summary.RecentExpenses.length > 0 ? (
               summary.RecentExpenses.map((item, idx) => {
                 const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl) : null;
+                const isLast = idx === summary.RecentExpenses.length - 1;
                 return (
-                  <View key={idx} style={styles.expenseItemRow}>
+                  <View
+                    key={`${item.PostId}-${idx}`}
+                    style={[styles.expenseItemRow, isLast && styles.expenseItemRowLast]}
+                  >
                     {thumb ? (
-                      <Image source={{ uri: thumb }} style={styles.itemThumb} />
+                      <Image
+                        source={{ uri: thumb }}
+                        style={styles.itemThumb}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
+                      />
                     ) : (
                       <View style={[styles.itemThumb, styles.itemThumbPlaceholder]}>
-                        <Text style={{ fontSize: 20 }}>{item.CategoryIcon || '🍽️'}</Text>
+                        <CategoryIcon name={item.CategoryName || item.FoodName} size={20} />
                       </View>
                     )}
 
@@ -198,13 +270,13 @@ export const ExpenseDashboardScreen = () => {
                       <Text style={styles.itemTitle} numberOfLines={1}>
                         {item.FoodName || item.Content || item.CategoryName || 'Chi tiêu'}
                       </Text>
-                      <Text style={styles.itemDate}>
+                      <Text style={styles.itemDate} numberOfLines={1}>
                         {new Date(item.CreatedDate).toLocaleDateString('vi-VN')} •{' '}
                         {item.CategoryName || 'Khác'}
                       </Text>
                     </View>
 
-                    <Text style={styles.itemAmount}>
+                    <Text style={[styles.itemAmount, tabularNums]}>
                       -{formatCurrency(item.Amount, item.Currency)}
                     </Text>
                   </View>
@@ -222,59 +294,85 @@ export const ExpenseDashboardScreen = () => {
 
 const styles = StyleSheet.create({
   header: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
   },
+  periodBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 10,
+  },
+  periodTab: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodTabActive: {
+    backgroundColor: colors.primary,
+  },
+  periodTabText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  periodTabTextActive: {
+    color: colors.onPrimary,
+    fontWeight: '700',
+  },
   monthSelector: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+    height: 46,
+    paddingHorizontal: 4,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
   arrowBtn: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   monthText: {
     color: colors.primary,
     fontSize: 15,
     fontWeight: '700',
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  heroCard: {
+    marginBottom: spacing.lg,
   },
   statIconBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 200, 55, 0.15)',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primaryTint,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
+    borderWidth: 1,
+    borderColor: colors.photoPillBorder,
   },
   statSubtitle: {
     color: colors.textSecondary,
     fontSize: 14,
     fontWeight: '600',
   },
-  totalAmount: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: colors.primary,
-    marginVertical: 4,
-  },
   statsDivider: {
     height: 1,
     backgroundColor: colors.border,
-    marginVertical: 16,
+    marginVertical: spacing.base,
   },
   statsRow: {
     flexDirection: 'row',
@@ -295,84 +393,44 @@ const styles = StyleSheet.create({
   },
   section: {
     backgroundColor: colors.surface,
-    borderRadius: 24,
-    padding: 20,
+    borderRadius: radii.xl,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 20,
+    marginBottom: spacing.lg,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: colors.text,
-    marginBottom: 16,
-  },
-  categoryItem: {
-    marginBottom: 14,
-  },
-  categoryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  categoryTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  categoryIcon: {
-    fontSize: 16,
-    marginRight: 8,
-  },
-  categoryName: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  categoryAmountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  categoryAmount: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-    marginRight: 6,
-  },
-  categoryPercent: {
-    color: colors.textSecondary,
-    fontSize: 12,
-  },
-  progressBarBg: {
-    height: 6,
-    backgroundColor: colors.surfaceLight,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 3,
   },
   expenseItemRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  expenseItemRowLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 2,
+  },
   itemThumb: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    marginRight: 12,
+    width: 50,
+    height: 50,
+    borderRadius: radii.md,
+    marginRight: spacing.md,
   },
   itemThumbPlaceholder: {
     backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   itemInfo: {
     flex: 1,
+    marginRight: 8,
   },
   itemTitle: {
     color: colors.text,
@@ -396,4 +454,3 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
 });
-

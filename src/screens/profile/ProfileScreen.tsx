@@ -8,9 +8,11 @@ import {
   Alert,
   ActivityIndicator,
   Platform,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import {
   LogOut,
@@ -18,29 +20,53 @@ import {
   Image as ImageIcon,
   ChevronLeft,
   ChevronRight,
+  Wallet,
+  Edit3,
+  MapPin,
+  Pin,
 } from 'lucide-react-native';
-import { colors, commonStyles, typography } from '../../theme';
+import {
+  colors,
+  commonStyles,
+  radii,
+  spacing,
+  tabularNums,
+  touchTarget,
+  typography,
+} from '../../theme';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { postApi } from '../../api/postApi';
+import { userApi } from '../../api/userApi';
+import { expenseApi } from '../../api/expenseApi';
 import { PostDetailVModel } from '../../types/post.types';
-import { getFullMediaUrl } from '../../utils/formatters';
+import { UserProfileVModel } from '../../types/user.types';
+import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../utils/formatters';
+import { haptics } from '../../utils/haptics';
+import { EditProfileModal } from '../../components/profile/EditProfileModal';
+import { MainStackParamList } from '../../navigation/MainNavigator';
 
-const PAGE_SIZE = 9; // Bố cục 3x3: tối đa 9 tấm ảnh / trang
+const PAGE_SIZE = 9;
 const GAP_SIZE = 8;
 
-export const ProfileScreen = () => {
+type ProfileNavProp = NativeStackNavigationProp<MainStackParamList>;
+
+export const ProfileScreen: React.FC = () => {
+  const navigation = useNavigation<ProfileNavProp>();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const refreshProfile = useAuthStore((state) => state.refreshProfile);
 
+  const [profileDetail, setProfileDetail] = useState<UserProfileVModel | null>(null);
+  const [todaySpent, setTodaySpent] = useState<number>(0);
   const [myPosts, setMyPosts] = useState<PostDetailVModel[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   const totalPages = Math.ceil(totalRecords / PAGE_SIZE) || 1;
 
-  // Chia ảnh thành từng hàng đúng 3 cột để đảm bảo Flexbox luôn căn đều tuyệt đối
   const rows: PostDetailVModel[][] = [];
   for (let i = 0; i < myPosts.length; i += 3) {
     rows.push(myPosts.slice(i, i + 3));
@@ -63,18 +89,53 @@ export const ProfileScreen = () => {
     }
   }, []);
 
+  const loadProfileStats = useCallback(async (userId: string) => {
+    try {
+      const now = new Date();
+      const todayFrom = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      const todayTo = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+
+      const [profileRes, todaySummaryRes] = await Promise.all([
+        userApi.getProfile(userId),
+        expenseApi.getSummary(todayFrom.toISOString(), todayTo.toISOString()),
+      ]);
+
+      setProfileDetail(profileRes);
+      if (todaySummaryRes.IsSuccess && todaySummaryRes.Data) {
+        setTodaySpent(todaySummaryRes.Data.TotalAmount || 0);
+      }
+    } catch (e) {
+      console.warn('Failed to load profile stats:', e);
+    }
+  }, []);
+
+  const loadAll = useCallback(
+    async (refresh = false) => {
+      if (refresh) setIsRefreshing(true);
+      try {
+        await refreshProfile();
+        if (user?.Id) {
+          await Promise.all([loadProfileStats(user.Id), loadMyPosts(user.Id, 1)]);
+        }
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [user?.Id, refreshProfile, loadProfileStats, loadMyPosts]
+  );
+
   useFocusEffect(
     useCallback(() => {
-      refreshProfile();
-      if (user?.Id) {
-        loadMyPosts(user.Id, 1);
-      }
-    }, [user?.Id, refreshProfile, loadMyPosts])
+      loadAll(false);
+    }, [loadAll])
   );
 
   const handleLogout = () => {
     if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?')) {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?')
+      ) {
         logout();
       }
       return;
@@ -85,54 +146,132 @@ export const ProfileScreen = () => {
     ]);
   };
 
-  const avatarUrl = user?.AvatarUrl ? getFullMediaUrl(user.AvatarUrl) : null;
+  const resolvedAvatar = profileDetail?.AvatarUrl || user?.AvatarUrl;
+  const avatarUrl = resolvedAvatar ? getFullMediaUrl(resolvedAvatar) : null;
+  const displayName =
+    profileDetail?.FullName || user?.FullName || user?.UserName || 'Người dùng Snap';
+  const displayBio = profileDetail?.Bio ?? user?.Bio;
+  const displayAddress = profileDetail?.Address;
+  const friendsCount = profileDetail?.FriendsCount ?? 0;
 
   return (
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
       {/* Top Bar */}
       <View style={commonStyles.screenHeader}>
-        <Text style={typography.h3}>@{user?.UserName || 'snapuser'}</Text>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
+        <View style={commonStyles.row}>
+          {navigation.canGoBack() ? (
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={styles.backBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <ChevronLeft color={colors.text} size={24} />
+            </TouchableOpacity>
+          ) : null}
+          <Text style={typography.h3}>@{user?.UserName || 'snapuser'}</Text>
+        </View>
+        <TouchableOpacity
+          onPress={handleLogout}
+          style={styles.logoutBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Đăng xuất"
+          hitSlop={touchTarget.hitSlopSm}
+        >
           <LogOut color={colors.error} size={22} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={commonStyles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={commonStyles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => loadAll(true)}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
         {/* Profile Card */}
         <View style={styles.profileSection}>
           <View style={styles.avatarWrapper}>
             {avatarUrl ? (
-              <Image source={{ uri: avatarUrl }} style={styles.avatar} />
+              <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
             ) : (
               <View style={[styles.avatar, styles.avatarPlaceholder]}>
                 <Text style={styles.avatarText}>
-                  {user?.FullName?.[0] || user?.UserName?.[0] || 'S'}
+                  {(displayName[0] || 'S').toUpperCase()}
                 </Text>
               </View>
             )}
           </View>
 
-          <Text style={styles.fullName}>{user?.FullName || user?.UserName || 'Người dùng Snap'}</Text>
+          <Text style={styles.fullName}>{displayName}</Text>
           <Text style={styles.emailText}>{user?.Email}</Text>
 
-          {user?.Bio ? <Text style={styles.bioText}>{user.Bio}</Text> : null}
+          {displayBio ? <Text style={styles.bioText}>{displayBio}</Text> : null}
 
-          {/* Counts */}
+          {displayAddress ? (
+            <View style={styles.addressRow}>
+              <MapPin color={colors.textSecondary} size={13} />
+              <Text style={styles.addressText}>{displayAddress}</Text>
+            </View>
+          ) : null}
+
+          {/* Edit Profile Button */}
+          <TouchableOpacity
+            style={styles.editProfileBtn}
+            onPress={() => {
+              haptics.light();
+              setIsEditModalOpen(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Chỉnh sửa hồ sơ cá nhân"
+          >
+            <Edit3 color={colors.text} size={15} />
+            <Text style={styles.editProfileText}>Chỉnh sửa hồ sơ</Text>
+          </TouchableOpacity>
+
+          {/* Real Stats Card (Snaps | Friends -> FriendsScreen | Today -> ExpenseTab) */}
           <View style={styles.statsCard}>
             <View style={styles.statBox}>
-              <Text style={styles.statNumber}>{totalRecords}</Text>
+              <Text style={[styles.statNumber, tabularNums]}>{totalRecords}</Text>
               <Text style={styles.statLabel}>Snaps</Text>
             </View>
+
             <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statNumber}>12</Text>
+
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('Friends');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${friendsCount} bạn thân, chạm để mở danh sách bạn bè`}
+            >
+              <Text style={[styles.statNumber, tabularNums]}>{friendsCount}</Text>
               <Text style={styles.statLabel}>Bạn thân</Text>
-            </View>
+            </TouchableOpacity>
+
             <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statNumber}>0 ₫</Text>
+
+            <TouchableOpacity
+              style={styles.statBox}
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('Tabs', { screen: 'ExpenseTab' });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Hôm nay chi ${formatCurrency(todaySpent)}, chạm để xem chi tiêu`}
+            >
+              <Text style={[styles.statNumber, styles.statTodayAmount, tabularNums]} numberOfLines={1}>
+                {todaySpent > 0 ? `${formatCompactCurrency(todaySpent)} ₫` : '0 ₫'}
+              </Text>
               <Text style={styles.statLabel}>Hôm nay</Text>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -145,7 +284,7 @@ export const ProfileScreen = () => {
             </View>
             {totalPages > 1 && (
               <View style={commonStyles.pillBadge}>
-                <Text style={commonStyles.pillBadgeText}>
+                <Text style={[commonStyles.pillBadgeText, tabularNums]}>
                   Trang {currentPage}/{totalPages}
                 </Text>
               </View>
@@ -174,17 +313,26 @@ export const ProfileScreen = () => {
                       return (
                         <View key={item.Id} style={styles.gridItem}>
                           {img ? (
-                            <Image source={{ uri: img }} style={styles.gridImage} />
+                            <Image
+                              source={{ uri: img }}
+                              style={styles.gridImage}
+                              cachePolicy="memory-disk"
+                            />
                           ) : (
                             <View style={[styles.gridImage, styles.gridPlaceholder]}>
                               <Sparkles color={colors.textSecondary} size={20} />
                             </View>
                           )}
-                          {item.IsExpense && (
-                            <View style={styles.gridExpenseBadge}>
-                              <Text style={styles.gridExpenseText}>💰</Text>
+                          {item.IsPinned ? (
+                            <View style={styles.gridPinBadge}>
+                              <Pin color={colors.text} size={11} strokeWidth={2.4} />
                             </View>
-                          )}
+                          ) : null}
+                          {item.IsExpense ? (
+                            <View style={styles.gridExpenseBadge}>
+                              <Wallet color={colors.primary} size={13} strokeWidth={2.2} />
+                            </View>
+                          ) : null}
                         </View>
                       );
                     })}
@@ -218,7 +366,7 @@ export const ProfileScreen = () => {
                     </Text>
                   </TouchableOpacity>
 
-                  <Text style={styles.paginationIndicator}>
+                  <Text style={[styles.paginationIndicator, tabularNums]}>
                     {currentPage} / {totalPages}
                   </Text>
 
@@ -253,13 +401,37 @@ export const ProfileScreen = () => {
           )}
         </View>
       </ScrollView>
+
+      {/* Edit Own Profile Modal */}
+      <EditProfileModal
+        visible={isEditModalOpen}
+        profile={profileDetail}
+        fallbackUser={user}
+        onClose={() => setIsEditModalOpen(false)}
+        onSaved={(updated) => {
+          if (updated) setProfileDetail(updated);
+          refreshProfile();
+          if (user?.Id) loadProfileStats(user.Id);
+        }}
+      />
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  backBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: -10,
+    marginRight: 4,
+  },
   logoutBtn: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   profileSection: {
     alignItems: 'center',
@@ -298,25 +470,55 @@ const styles = StyleSheet.create({
   },
   bioText: {
     fontSize: 14,
+    lineHeight: 20,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginTop: 4,
+    marginTop: 2,
     paddingHorizontal: 24,
+  },
+  addressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 6,
+  },
+  addressText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  editProfileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingHorizontal: 18,
+    minHeight: 40,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  editProfileText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
   },
   statsCard: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    borderRadius: 20,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
+    borderRadius: radii.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
     width: '100%',
-    marginTop: 20,
+    marginTop: 18,
     borderWidth: 1,
     borderColor: colors.border,
   },
   statBox: {
     flex: 1,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
   },
   statDivider: {
     width: 1,
@@ -328,6 +530,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.text,
     marginBottom: 4,
+  },
+  statTodayAmount: {
+    color: colors.primary,
   },
   statLabel: {
     fontSize: 12,
@@ -376,16 +581,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  gridPinBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: colors.photoPill,
+    borderRadius: 8,
+    padding: 4,
+  },
   gridExpenseBadge: {
     position: 'absolute',
     top: 6,
     right: 6,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: colors.photoPill,
     borderRadius: 8,
-    padding: 3,
-  },
-  gridExpenseText: {
-    fontSize: 12,
+    padding: 4,
   },
   emptyGrid: {
     paddingVertical: 24,
@@ -408,7 +618,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surfaceLight,
-    paddingVertical: 8,
+    minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
@@ -432,4 +642,3 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
-

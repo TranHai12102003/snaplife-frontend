@@ -76,6 +76,7 @@ export interface ReactionActionResponse {
   IsReacted: boolean;
   CurrentReaction?: ReactionType | null;
   TotalReactions: number;
+  TopReactions?: ReactionType[];
 }
 
 export interface PostCreateRequest {

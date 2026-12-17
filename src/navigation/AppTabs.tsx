@@ -1,43 +1,61 @@
 import React from 'react';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Home, Camera, Wallet, User } from 'lucide-react-native';
-import { colors } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Home, Users, Camera, Wallet, MessageCircle } from 'lucide-react-native';
+import { colors, radii } from '../theme';
 import { FeedScreen } from '../screens/feed/FeedScreen';
+import { SquadListScreen } from '../screens/squad/SquadListScreen';
 import { SnapCameraScreen } from '../screens/camera/SnapCameraScreen';
 import { ExpenseDashboardScreen } from '../screens/expense/ExpenseDashboardScreen';
-import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import { ChatListScreen } from '../screens/chat/ChatListScreen';
 
 export type AppTabsParamList = {
-  FeedTab: undefined;
+  FeedTab: { refreshTimestamp?: number } | undefined;
+  SquadTab: undefined;
   CameraTab: undefined;
   ExpenseTab: undefined;
-  ProfileTab: undefined;
+  ChatTab: undefined;
 };
 
 const Tab = createBottomTabNavigator<AppTabsParamList>();
 
 interface TabIconProps {
   focused: boolean;
-  icon: React.ComponentType<any>;
+  icon: React.ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
 }
 
 const TabIcon: React.FC<TabIconProps> = ({ focused, icon: Icon }) => (
   <View style={[styles.tabIconWrapper, focused && styles.tabIconWrapperActive]}>
     <Icon
-      color={focused ? '#000000' : colors.textMuted}
-      size={22}
-      strokeWidth={focused ? 2.5 : 1.8}
+      color={focused ? colors.primary : colors.textMuted}
+      size={21}
+      strokeWidth={focused ? 2.4 : 1.9}
     />
   </View>
 );
 
+const CenterSnapIcon: React.FC<{ focused: boolean }> = ({ focused }) => (
+  <View style={[styles.centerFab, focused && styles.centerFabActive]}>
+    <Camera color={colors.onPrimary} size={22} strokeWidth={2.4} />
+  </View>
+);
+
 export const AppTabs = () => {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 8);
+
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [
+          styles.tabBar,
+          {
+            height: 58 + bottomInset,
+            paddingBottom: bottomInset,
+          },
+        ],
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarShowLabel: true,
@@ -49,9 +67,18 @@ export const AppTabs = () => {
         component={FeedScreen}
         options={{
           tabBarLabel: 'Bảng tin',
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon={Home} />
-          ),
+          tabBarAccessibilityLabel: 'Bảng tin khoảnh khắc',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={Home} />,
+        }}
+      />
+
+      <Tab.Screen
+        name="SquadTab"
+        component={SquadListScreen}
+        options={{
+          tabBarLabel: 'Hội nhóm',
+          tabBarAccessibilityLabel: 'Hội nhóm và chia tiền',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={Users} />,
         }}
       />
 
@@ -60,9 +87,8 @@ export const AppTabs = () => {
         component={SnapCameraScreen}
         options={{
           tabBarLabel: 'Snap',
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon={Camera} />
-          ),
+          tabBarAccessibilityLabel: 'Chụp ảnh Snap và ghi chi tiêu',
+          tabBarIcon: ({ focused }) => <CenterSnapIcon focused={focused} />,
         }}
       />
 
@@ -71,20 +97,18 @@ export const AppTabs = () => {
         component={ExpenseDashboardScreen}
         options={{
           tabBarLabel: 'Chi tiêu',
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon={Wallet} />
-          ),
+          tabBarAccessibilityLabel: 'Dashboard chi tiêu thị giác',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={Wallet} />,
         }}
       />
 
       <Tab.Screen
-        name="ProfileTab"
-        component={ProfileScreen}
+        name="ChatTab"
+        component={ChatListScreen}
         options={{
-          tabBarLabel: 'Cá nhân',
-          tabBarIcon: ({ focused }) => (
-            <TabIcon focused={focused} icon={User} />
-          ),
+          tabBarLabel: 'Tin nhắn',
+          tabBarAccessibilityLabel: 'Tin nhắn và trò chuyện nhóm',
+          tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={MessageCircle} />,
         }}
       />
     </Tab.Navigator>
@@ -96,8 +120,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopColor: colors.border,
     borderTopWidth: 1,
-    height: Platform.OS === 'ios' ? 88 : 64,
-    paddingBottom: Platform.OS === 'ios' ? 26 : 8,
     paddingTop: 6,
   },
   tabLabel: {
@@ -106,18 +128,27 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   tabIconWrapper: {
-    width: 48,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 30,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabIconWrapperActive: {
+    backgroundColor: colors.primaryTint,
+  },
+  centerFab: {
+    width: 48,
+    height: 34,
+    borderRadius: radii.pill,
     backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
-    elevation: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.photoPillBorder,
+  },
+  centerFabActive: {
+    backgroundColor: colors.primaryPressed,
+    transform: [{ scale: 1.04 }],
   },
 });

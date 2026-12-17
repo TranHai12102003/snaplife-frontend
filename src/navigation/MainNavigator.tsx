@@ -1,0 +1,30 @@
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { NavigatorScreenParams } from '@react-navigation/native';
+import { AppTabs, AppTabsParamList } from './AppTabs';
+import { ProfileScreen } from '../screens/profile/ProfileScreen';
+import { FriendsScreen } from '../screens/friends/FriendsScreen';
+import { colors } from '../theme';
+
+export type MainStackParamList = {
+  Tabs: NavigatorScreenParams<AppTabsParamList>;
+  Profile: undefined;
+  Friends: undefined;
+};
+
+const Stack = createNativeStackNavigator<MainStackParamList>();
+
+export const MainNavigator = () => {
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      <Stack.Screen name="Tabs" component={AppTabs} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="Friends" component={FriendsScreen} />
+    </Stack.Navigator>
+  );
+};

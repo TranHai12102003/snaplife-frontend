@@ -5,8 +5,8 @@ import { API_CONFIG } from '../constants/config';
  * e.g., 50000 -> 50.000 ₫
  */
 export const formatCurrency = (amount?: number | null, currency: string = 'VND'): string => {
-  if (amount === undefined || amount === null) return '0 ₫';
-  
+  if (amount === undefined || amount === null || Number.isNaN(amount)) return '0 ₫';
+
   if (currency === 'VND') {
     return new Intl.NumberFormat('vi-VN', {
       style: 'currency',
@@ -18,6 +18,32 @@ export const formatCurrency = (amount?: number | null, currency: string = 'VND')
     style: 'currency',
     currency: currency,
   }).format(amount);
+};
+
+/**
+ * Compact VND format for calendars & bar charts
+ * e.g., 85000 -> 85k, 1250000 -> 1.3tr
+ */
+export const formatCompactCurrency = (amount?: number | null): string => {
+  if (!amount || amount <= 0) return '0';
+  if (amount >= 1_000_000) {
+    const millions = amount / 1_000_000;
+    return `${millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)}tr`;
+  }
+  if (amount >= 1_000) {
+    return `${Math.round(amount / 1_000)}k`;
+  }
+  return `${Math.round(amount)}`;
+};
+
+/**
+ * Format raw numeric string with Vietnamese thousand separators while typing
+ * e.g., "45000" -> "45.000"
+ */
+export const formatNumericInput = (raw: string): string => {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('vi-VN');
 };
 
 /**
@@ -61,4 +87,3 @@ export const formatDate = (dateInput?: string | Date | null): string => {
   const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   return date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
-
