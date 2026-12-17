@@ -24,6 +24,8 @@ import {
   Eye,
   EyeOff,
   RotateCcw,
+  MapPin,
+  Plus,
 } from 'lucide-react-native';
 import {
   colors,
@@ -36,6 +38,7 @@ import {
 } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
+import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
 import { mediaApi } from '../../api/mediaApi';
 import { postApi } from '../../api/postApi';
 import { PrivacyLevel } from '../../types/post.types';
@@ -58,12 +61,14 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   const [imageFileName, setImageFileName] = useState<string>('snap.jpg');
   const [imageMimeType, setImageMimeType] = useState<string>('image/jpeg');
   const [caption, setCaption] = useState('');
+  const [locationName, setLocationName] = useState('');
   const [privacy, setPrivacy] = useState<PrivacyLevel>(PrivacyLevel.Friends);
   const [isExpense, setIsExpense] = useState(true);
   const [showAmountToFriends, setShowAmountToFriends] = useState(true);
   const [foodName, setFoodName] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
+  const [showAddCategory, setShowAddCategory] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
 
   const categories = useExpenseStore((state) => state.categories);
@@ -136,6 +141,41 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     }
   };
 
+  const resetDraft = () => {
+    setImageUri(null);
+    setImageFileName('snap.jpg');
+    setImageMimeType('image/jpeg');
+    setCaption('');
+    setLocationName('');
+    setFoodName('');
+    setAmountRaw('');
+  };
+
+  const handleCancelDraft = () => {
+    const hasUnsavedInput = Boolean(
+      caption.trim() || locationName.trim() || foodName.trim() || amountRaw.trim()
+    );
+    if (!hasUnsavedInput) {
+      resetDraft();
+      return;
+    }
+
+    if (Platform.OS === 'web') {
+      if (
+        typeof window !== 'undefined' &&
+        window.confirm('Hủy bài Snap đang soạn?\n\nCác thông tin bạn đã nhập sẽ không được lưu.')
+      ) {
+        resetDraft();
+      }
+      return;
+    }
+
+    Alert.alert('Hủy bài Snap đang soạn?', 'Các thông tin bạn đã nhập sẽ không được lưu.', [
+      { text: 'Tiếp tục soạn', style: 'cancel' },
+      { text: 'Hủy bài', style: 'destructive', onPress: resetDraft },
+    ]);
+  };
+
   const handlePublish = async () => {
     if (!imageUri) {
       Alert.alert('Chưa có ảnh', 'Vui lòng chụp hoặc chọn một bức ảnh Snap.');
@@ -153,6 +193,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       const postRes = await postApi.createPost({
         MediaFileIds: [fileId],
         Content: caption.trim() || undefined,
+        LocationName: locationName.trim() || undefined,
         Privacy: privacy,
         IsExpense: isExpense,
         Amount: finalAmount,
@@ -164,12 +205,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
       if (postRes.IsSuccess) {
         haptics.success();
-        setImageUri(null);
-        setImageFileName('snap.jpg');
-        setImageMimeType('image/jpeg');
-        setCaption('');
-        setFoodName('');
-        setAmountRaw('');
+        resetDraft();
         navigation.navigate('FeedTab', { refreshTimestamp: Date.now() });
       } else {
         Alert.alert('Lỗi', postRes.Message || 'Không thể đăng Snap.');
@@ -198,7 +234,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
         <Text style={typography.h3}>Khoảnh khắc Snap</Text>
         {imageUri ? (
           <TouchableOpacity
-            onPress={() => setImageUri(null)}
+            onPress={handleCancelDraft}
             style={styles.cancelBtn}
             accessibilityRole="button"
             accessibilityLabel="Hủy ảnh đã chọn"
@@ -348,6 +384,19 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                 multiline
               />
 
+              {/* Location Input */}
+              <Text style={styles.inputLabel}>Địa điểm / Quán ăn</Text>
+              <View style={styles.locationInputWrap}>
+                <MapPin color={colors.textSecondary} size={17} />
+                <TextInput
+                  placeholder="Ví dụ: Phở Thìn, Highlands Coffee..."
+                  placeholderTextColor={colors.textMuted}
+                  value={locationName}
+                  onChangeText={setLocationName}
+                  style={styles.locationInput}
+                />
+              </View>
+
               {/* Expense Switch */}
               <View style={styles.switchRow}>
                 <View style={commonStyles.flex1}>
@@ -457,6 +506,19 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                           </TouchableOpacity>
                         );
                       })}
+
+                    <TouchableOpacity
+                      style={styles.addCategoryPill}
+                      onPress={() => {
+                        haptics.light();
+                        setShowAddCategory(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tạo danh mục chi tiêu mới"
+                    >
+                      <Plus color={colors.primary} size={15} strokeWidth={2.4} />
+                      <Text style={styles.addCategoryText}>Mới</Text>
+                    </TouchableOpacity>
                   </ScrollView>
 
                   {/* Show Amount Privacy Toggle (when sharing with friends) */}
@@ -507,6 +569,18 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <QuickCategoryModal
+        visible={showAddCategory}
+        onClose={() => setShowAddCategory(false)}
+        onCreated={(createdName) => {
+          const latest = useExpenseStore.getState().categories;
+          const match = latest.find(
+            (c) => c.Name.toLowerCase() === createdName.toLowerCase()
+          );
+          if (match) setSelectedCategoryId(match.Id);
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -677,6 +751,23 @@ const styles = StyleSheet.create({
     minHeight: 56,
     marginBottom: spacing.base,
   },
+  locationInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surfaceLight,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 14,
+    height: 48,
+    marginBottom: spacing.base,
+  },
+  locationInput: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 14,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -791,6 +882,23 @@ const styles = StyleSheet.create({
   },
   categoryPillTextSelected: {
     color: colors.primary,
+    fontWeight: '700',
+  },
+  addCategoryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.primary,
+  },
+  addCategoryText: {
+    color: colors.primary,
+    fontSize: 13,
     fontWeight: '700',
   },
   privacyToggleRow: {
