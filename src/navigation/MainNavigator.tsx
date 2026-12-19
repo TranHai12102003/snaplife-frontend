@@ -6,6 +6,7 @@ import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { FriendsScreen } from '../screens/friends/FriendsScreen';
 import { PostDetailScreen } from '../screens/post/PostDetailScreen';
 import { ExpenseHistoryScreen } from '../screens/expense/ExpenseHistoryScreen';
+import { AdminPermissionScreen } from '../screens/admin/AdminPermissionScreen';
 import { colors } from '../theme';
 
 export type MainStackParamList = {
@@ -21,6 +22,7 @@ export type MainStackParamList = {
         initialDateLabel?: string;
       }
     | undefined;
+  AdminPermissions: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -38,6 +40,7 @@ export const MainNavigator = () => {
       <Stack.Screen name="Friends" component={FriendsScreen} />
       <Stack.Screen name="PostDetail" component={PostDetailScreen} />
       <Stack.Screen name="ExpenseHistory" component={ExpenseHistoryScreen} />
+      <Stack.Screen name="AdminPermissions" component={AdminPermissionScreen} />
     </Stack.Navigator>
   );
 };
