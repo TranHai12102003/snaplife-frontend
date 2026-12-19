@@ -25,6 +25,7 @@ import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.t
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '../../theme';
 import { formatCurrency, formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { ReactionPickerBar, ReactionBarLayout } from './ReactionPickerBar';
+import { REACTION_EMOJIS } from '../../constants/reactions';
 import { CategoryIcon } from '../common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
 
@@ -39,14 +40,7 @@ export interface PostCardProps {
   onPhotoPress?: (post: PostDetailVModel) => void;
 }
 
-export const REACTION_EMOJIS: { type: ReactionType; emoji: string; label: string }[] = [
-  { type: ReactionType.Like, emoji: '❤️', label: 'Yêu thích' },
-  { type: ReactionType.Haha, emoji: '😂', label: 'Haha' },
-  { type: ReactionType.Love, emoji: '🤤', label: 'Thèm quá' },
-  { type: ReactionType.Wow, emoji: '🔥', label: 'Tuyệt đỉnh' },
-  { type: ReactionType.Sad, emoji: '😮', label: 'Bất ngờ' },
-  { type: ReactionType.Angry, emoji: '😢', label: 'Buồn' },
-];
+export { REACTION_EMOJIS };
 
 const LONG_PRESS_MS = 200;
 const DOUBLE_TAP_MS = 280;

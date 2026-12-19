@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { ReactionType } from '../../types/post.types';
 import { colors, radii } from '../../theme';
-import { REACTION_EMOJIS } from './PostCard';
+import { REACTION_EMOJIS } from '../../constants/reactions';
 import { haptics } from '../../utils/haptics';
 
 export interface ReactionBarLayout {
