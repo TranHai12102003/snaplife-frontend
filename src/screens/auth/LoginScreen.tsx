@@ -45,7 +45,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       });
 
       if (response.IsSuccess && response.Token) {
-        await setAuth(response.Token, response.User);
+        await setAuth(response.Token, response.User, response.RefreshToken);
       } else {
         setErrorMessage(response.Message || 'Đăng nhập không thành công.');
       }

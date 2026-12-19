@@ -64,5 +64,6 @@ export const API_CONFIG = {
   API_PREFIX: '/api',
   TIMEOUT_MS: 20000,
   TOKEN_KEY: 'snaplife_jwt_token',
+  REFRESH_TOKEN_KEY: 'snaplife_refresh_token',
   USER_INFO_KEY: 'snaplife_user_info',
 };

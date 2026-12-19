@@ -13,6 +13,8 @@ export interface MeVModel {
   IsActive?: boolean;
   CreatedDate?: string;
   Roles?: string[];
+  PermissionVersion?: string | null;
+  EffectivePermissions?: Record<string, number>;
 }
 
 export interface LoginRequest {
@@ -29,9 +31,22 @@ export interface RegisterRequest {
   LastName?: string;
 }
 
+export interface RefreshTokenRequest {
+  RefreshToken: string;
+}
+
+export interface LogoutRequest {
+  RefreshToken?: string;
+  AllDevices?: boolean;
+}
+
 export interface LoginResponse {
   Token?: string;
+  RefreshToken?: string;
+  ExpiresAtUtc?: string;
+  PermissionVersion?: string | null;
   Message?: string;
+  ErrorCode?: string | null;
   IsSuccess: boolean;
   User?: MeVModel;
 }
@@ -41,4 +56,3 @@ export interface RegisterResponse {
   IsSuccess: boolean;
   User?: MeVModel;
 }
-
