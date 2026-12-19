@@ -8,7 +8,7 @@ import {
   Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { Calendar, X, UtensilsCrossed } from 'lucide-react-native';
+import { Calendar, X, UtensilsCrossed, ChevronRight } from 'lucide-react-native';
 import { FoodCalendarDayVModel } from '../../types/expense.types';
 import { colors, radii, spacing, tabularNums, touchTarget } from '../../theme';
 import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../utils/formatters';
@@ -17,6 +17,7 @@ interface FoodCalendarGridProps {
   year: number;
   month: number; // 1-12
   days: FoodCalendarDayVModel[];
+  onViewDayExpenses?: (day: FoodCalendarDayVModel) => void;
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -26,7 +27,12 @@ interface CalendarCell {
   data?: FoodCalendarDayVModel;
 }
 
-export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({ year, month, days }) => {
+export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
+  year,
+  month,
+  days,
+  onViewDayExpenses,
+}) => {
   const [selectedDay, setSelectedDay] = useState<FoodCalendarDayVModel | null>(null);
 
   const dayMap = useMemo(() => {
@@ -202,6 +208,23 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({ year, month,
                 <Text style={styles.noFoodText}>Khoản chi tiêu không có tên món cụ thể.</Text>
               )}
             </View>
+
+            {onViewDayExpenses && selectedDay ? (
+              <TouchableOpacity
+                onPress={() => {
+                  const target = selectedDay;
+                  setSelectedDay(null);
+                  onViewDayExpenses(target);
+                }}
+                style={styles.modalViewAllBtn}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Xem chi tiết các Snap trong ngày này"
+              >
+                <Text style={styles.modalViewAllText}>Xem các Snap ngày này</Text>
+                <ChevronRight color={colors.onPrimary} size={16} />
+              </TouchableOpacity>
+            ) : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -403,5 +426,20 @@ const styles = StyleSheet.create({
   noFoodText: {
     color: colors.textMuted,
     fontSize: 13,
+  },
+  modalViewAllBtn: {
+    marginTop: spacing.base,
+    height: 44,
+    borderRadius: radii.md,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  modalViewAllText: {
+    color: colors.onPrimary,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
