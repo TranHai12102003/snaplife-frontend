@@ -18,7 +18,7 @@ import { ReactionUserItem } from '../../types/post.types';
 import { colors, radii, tabularNums, touchTarget, typography } from '../../theme';
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
-import { REACTION_EMOJIS } from './PostCard';
+import { REACTION_EMOJIS } from '../../constants/reactions';
 
 interface ReactionListModalProps {
   visible: boolean;

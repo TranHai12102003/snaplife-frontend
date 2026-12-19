@@ -1,7 +1,9 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
-const API_PORT = 5000;
+const API_PORT = Number(process.env.EXPO_PUBLIC_API_PORT) || 5000;
+
+const normalizeUrl = (url: string): string => url.trim().replace(/\/+$/, '');
 
 const extractHostFromUri = (uri?: string | null): string | null => {
   if (!uri) return null;
@@ -14,36 +16,44 @@ const extractHostFromUri = (uri?: string | null): string | null => {
   return host;
 };
 
-const getDevHost = (): string => {
-  // 0. Explicit override via .env (EXPO_PUBLIC_API_URL=http://192.168.1.x:5000)
+const resolveBaseUrl = (): string => {
+  // 1. Explicit URL from environment (.env.production / eas.json / .env.development.local / dev tunnel)
   const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
   if (envUrl) {
-    return envUrl.replace(/\/$/, '');
+    return normalizeUrl(envUrl);
   }
 
-  // 1. Web browser (Chrome/Edge)
+  // 2. Release / APK / Production build MUST configure EXPO_PUBLIC_API_URL
+  if (!__DEV__) {
+    console.error(
+      '[SnapLife API] Missing EXPO_PUBLIC_API_URL in production build! Set it in .env.production or eas.json before building.'
+    );
+    return '';
+  }
+
+  // 3. Development: Web browser
   if (Platform.OS === 'web') {
     return `http://localhost:${API_PORT}`;
   }
 
-  // 2. Phone or Emulator via Expo Go (SDK 58 supports expoConfig.hostUri & manifest2.extra.expoGo.debuggerHost)
+  // 4. Development: Phone or Emulator via Expo Go (hostUri / debuggerHost / auto-detected LAN IP)
   const debuggerHost =
     Constants.expoConfig?.hostUri ??
     (Constants.manifest2 as any)?.extra?.expoGo?.debuggerHost ??
     Constants.linkingUri;
 
-  const host = extractHostFromUri(debuggerHost);
+  const host = extractHostFromUri(debuggerHost) || process.env.EXPO_PUBLIC_LAN_IP?.trim() || null;
   if (host) {
     return `http://${host}:${API_PORT}`;
   }
 
-  // 3. Fallbacks
+  // 5. Development fallbacks (Android emulator uses 10.0.2.2, iOS simulator uses localhost)
   return Platform.OS === 'android'
     ? `http://10.0.2.2:${API_PORT}`
-    : `http://192.168.1.68:${API_PORT}`;
+    : `http://localhost:${API_PORT}`;
 };
 
-const resolvedBaseUrl = getDevHost();
+const resolvedBaseUrl = resolveBaseUrl();
 
 if (__DEV__) {
   console.log(`[SnapLife API] BASE_URL = ${resolvedBaseUrl} (Platform: ${Platform.OS})`);
