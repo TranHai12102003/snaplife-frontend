@@ -1,5 +1,13 @@
 import { apiClient } from './client';
-import { LoginRequest, LoginResponse, RegisterRequest, RegisterResponse, MeVModel } from '../types/auth.types';
+import {
+  LoginRequest,
+  LoginResponse,
+  RegisterRequest,
+  RegisterResponse,
+  RefreshTokenRequest,
+  LogoutRequest,
+  MeVModel,
+} from '../types/auth.types';
 import { ResponseResult } from '../types/common.types';
 
 export const authApi = {
@@ -10,6 +18,16 @@ export const authApi = {
 
   register: async (data: RegisterRequest): Promise<RegisterResponse> => {
     const response = await apiClient.post<RegisterResponse>('/api/Auth/Register', data);
+    return response.data;
+  },
+
+  refreshToken: async (data: RefreshTokenRequest): Promise<LoginResponse> => {
+    const response = await apiClient.post<LoginResponse>('/api/Auth/RefreshToken', data);
+    return response.data;
+  },
+
+  logout: async (data?: LogoutRequest): Promise<ResponseResult> => {
+    const response = await apiClient.post<ResponseResult>('/api/Auth/Logout', data ?? {});
     return response.data;
   },
 
@@ -28,4 +46,3 @@ export const authApi = {
     return response.data;
   },
 };
-

@@ -2,13 +2,123 @@ import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { API_CONFIG } from '../constants/config';
+import { PERMISSION_ERROR_CODES } from '../constants/permissions';
+import { LoginResponse, MeVModel } from '../types/auth.types';
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
 
 type UnauthorizedHandler = () => void | Promise<void>;
+type SessionRefreshedHandler = (
+  token: string,
+  refreshToken?: string | null,
+  user?: MeVModel | null
+) => void | Promise<void>;
+
 let onUnauthorizedHandler: UnauthorizedHandler | null = null;
+let onSessionRefreshedHandler: SessionRefreshedHandler | null = null;
 let isHandlingUnauthorized = false;
+let activeRefreshPromise: Promise<LoginResponse | null> | null = null;
 
 export const setUnauthorizedHandler = (handler: UnauthorizedHandler | null) => {
   onUnauthorizedHandler = handler;
+};
+
+export const setSessionRefreshedHandler = (handler: SessionRefreshedHandler | null) => {
+  onSessionRefreshedHandler = handler;
+};
+
+const readStorage = async (key: string): Promise<string | null> => {
+  if (Platform.OS === 'web') {
+    return localStorage.getItem(key);
+  }
+  return await SecureStore.getItemAsync(key);
+};
+
+const writeStorage = async (key: string, value: string): Promise<void> => {
+  if (Platform.OS === 'web') {
+    localStorage.setItem(key, value);
+  } else {
+    await SecureStore.setItemAsync(key, value);
+  }
+};
+
+const removeStorage = async (key: string): Promise<void> => {
+  if (Platform.OS === 'web') {
+    localStorage.removeItem(key);
+  } else {
+    await SecureStore.deleteItemAsync(key);
+  }
+};
+
+const clearStoredSession = async () => {
+  await Promise.all([
+    removeStorage(API_CONFIG.TOKEN_KEY),
+    removeStorage(API_CONFIG.REFRESH_TOKEN_KEY),
+    removeStorage(API_CONFIG.USER_INFO_KEY),
+  ]);
+};
+
+const isAuthBypassUrl = (url?: string): boolean => {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('/api/auth/login') ||
+    lower.includes('/api/auth/register') ||
+    lower.includes('/api/auth/refreshtoken') ||
+    lower.includes('/api/auth/logout')
+  );
+};
+
+const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  activeRefreshPromise = (async () => {
+    try {
+      const storedRefreshToken = await readStorage(API_CONFIG.REFRESH_TOKEN_KEY);
+      if (!storedRefreshToken) {
+        return null;
+      }
+
+      // Use raw axios instance to avoid re-entering apiClient interceptors
+      const res = await axios.post<LoginResponse>(
+        `${API_CONFIG.BASE_URL}/api/Auth/RefreshToken`,
+        { RefreshToken: storedRefreshToken },
+        {
+          timeout: API_CONFIG.TIMEOUT_MS,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+
+      const data = res.data;
+      if (!data?.IsSuccess || !data.Token) {
+        return null;
+      }
+
+      await writeStorage(API_CONFIG.TOKEN_KEY, data.Token);
+      if (data.RefreshToken) {
+        await writeStorage(API_CONFIG.REFRESH_TOKEN_KEY, data.RefreshToken);
+      }
+      if (data.User) {
+        await writeStorage(API_CONFIG.USER_INFO_KEY, JSON.stringify(data.User));
+      }
+
+      if (onSessionRefreshedHandler) {
+        await onSessionRefreshedHandler(data.Token, data.RefreshToken, data.User);
+      }
+
+      return data;
+    } catch {
+      return null;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
 };
 
 export const apiClient = axios.create({
@@ -20,13 +130,7 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     try {
-      let token: string | null = null;
-      if (Platform.OS === 'web') {
-        token = localStorage.getItem(API_CONFIG.TOKEN_KEY);
-      } else {
-        token = await SecureStore.getItemAsync(API_CONFIG.TOKEN_KEY);
-      }
-
+      const token = await readStorage(API_CONFIG.TOKEN_KEY);
       if (token) {
         config.headers.set('Authorization', `Bearer ${token}`);
       }
@@ -36,7 +140,6 @@ apiClient.interceptors.request.use(
 
     if (config.data instanceof FormData) {
       if (Platform.OS === 'web') {
-        // Delete Content-Type so the browser automatically sets multipart/form-data with boundary
         config.headers.delete('Content-Type');
       } else {
         config.headers.set('Content-Type', 'multipart/form-data');
@@ -50,30 +153,48 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: Global error logger & 401 session sync
+// Response interceptor: Auto-refresh JWT on 401 (including PERMISSION_VERSION_MISMATCH), preserve session on 403
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const status = error.response?.status;
-    const url = error.config?.url;
-    const method = error.config?.method?.toUpperCase();
+    const originalConfig = error.config as RetryableRequestConfig | undefined;
+    const url = originalConfig?.url;
+    const method = originalConfig?.method?.toUpperCase();
+    const responseBody = error.response?.data as { ErrorCode?: string; Message?: string } | undefined;
+    const errorCode = responseBody?.ErrorCode;
 
     if (__DEV__) {
       console.warn(
-        `[API Error] ${method || 'REQ'} ${API_CONFIG.BASE_URL}${url || ''} -> ${status ?? 'NETWORK_ERROR'}`,
-        error.response?.data ?? error.message
+        `[API Error] ${method || 'REQ'} ${API_CONFIG.BASE_URL}${url || ''} -> ${status ?? 'NETWORK_ERROR'}${errorCode ? ` (${errorCode})` : ''}`,
+        responseBody ?? error.message
       );
     }
 
-    if (status === 401) {
-      try {
-        if (Platform.OS === 'web') {
-          localStorage.removeItem(API_CONFIG.TOKEN_KEY);
-          localStorage.removeItem(API_CONFIG.USER_INFO_KEY);
-        } else {
-          await SecureStore.deleteItemAsync(API_CONFIG.TOKEN_KEY);
-          await SecureStore.deleteItemAsync(API_CONFIG.USER_INFO_KEY);
+    // 403 Forbidden: user is authenticated, just lacks specific binary permission -> NEVER log out
+    if (status === 403) {
+      return Promise.reject(error);
+    }
+
+    if (status === 401 && originalConfig) {
+      const cannotRefresh =
+        originalConfig._retry ||
+        isAuthBypassUrl(url) ||
+        errorCode === PERMISSION_ERROR_CODES.USER_INACTIVE ||
+        errorCode === PERMISSION_ERROR_CODES.TOKEN_REVOKED;
+
+      if (!cannotRefresh) {
+        originalConfig._retry = true;
+        const refreshed = await performSingleFlightRefresh();
+        if (refreshed?.Token) {
+          originalConfig.headers.set('Authorization', `Bearer ${refreshed.Token}`);
+          return apiClient(originalConfig);
         }
+      }
+
+      // Refresh failed or terminal auth revocation -> clear local session and log out
+      try {
+        await clearStoredSession();
 
         if (onUnauthorizedHandler && !isHandlingUnauthorized) {
           isHandlingUnauthorized = true;

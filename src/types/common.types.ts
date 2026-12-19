@@ -1,6 +1,7 @@
 export interface ResponseResult<T = any> {
   IsSuccess: boolean;
   Message?: string | null;
+  ErrorCode?: string | null;
   Data?: T;
 }
 
