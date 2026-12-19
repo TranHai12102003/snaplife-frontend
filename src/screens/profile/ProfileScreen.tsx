@@ -24,6 +24,7 @@ import {
   Edit3,
   MapPin,
   Pin,
+  Shield,
 } from 'lucide-react-native';
 import {
   colors,
@@ -44,6 +45,7 @@ import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../ut
 import { haptics } from '../../utils/haptics';
 import { EditProfileModal } from '../../components/profile/EditProfileModal';
 import { MainStackParamList } from '../../navigation/MainNavigator';
+import { usePermission } from '../../hooks/usePermission';
 
 const PAGE_SIZE = 9;
 const GAP_SIZE = 8;
@@ -55,6 +57,7 @@ export const ProfileScreen: React.FC = () => {
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const refreshProfile = useAuthStore((state) => state.refreshProfile);
+  const { canAccessAdmin } = usePermission();
 
   const [profileDetail, setProfileDetail] = useState<UserProfileVModel | null>(null);
   const [todaySpent, setTodaySpent] = useState<number>(0);
@@ -233,6 +236,22 @@ export const ProfileScreen: React.FC = () => {
             <Edit3 color={colors.text} size={15} />
             <Text style={styles.editProfileText}>Chỉnh sửa hồ sơ</Text>
           </TouchableOpacity>
+
+          {/* Admin Binary Permission Entry Point (only visible to Admins/Moderators with System permissions) */}
+          {canAccessAdmin ? (
+            <TouchableOpacity
+              style={styles.adminPermBtn}
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('AdminPermissions');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Mở trang quản trị phân quyền"
+            >
+              <Shield color={colors.primary} size={15} />
+              <Text style={styles.adminPermText}>Quản trị phân quyền</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Real Stats Card (Snaps | Friends -> FriendsScreen | Today -> ExpenseTab) */}
           <View style={styles.statsCard}>
@@ -510,6 +529,24 @@ const styles = StyleSheet.create({
   },
   editProfileText: {
     color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  adminPermBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+    minHeight: 40,
+    paddingHorizontal: 18,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.photoPillBorder,
+  },
+  adminPermText: {
+    color: colors.primary,
     fontSize: 13,
     fontWeight: '700',
   },
