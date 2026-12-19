@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
-import { Wallet, ChevronLeft, ChevronRight, ReceiptText } from 'lucide-react-native';
+import { Wallet, ChevronLeft, ChevronRight, ReceiptText, Tag, History } from 'lucide-react-native';
 import {
   colors,
   commonStyles,
@@ -28,6 +28,8 @@ import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { DashboardSkeleton } from '../../components/common/Skeleton';
 import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
 import { ExpenseVisualCharts } from '../../components/expense/ExpenseVisualCharts';
+import { CategoryManagementModal } from '../../components/expense/CategoryManagementModal';
+import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
 import { haptics } from '../../utils/haptics';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -68,6 +70,8 @@ export const ExpenseDashboardScreen: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
 
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
@@ -117,6 +121,25 @@ export const ExpenseDashboardScreen: React.FC = () => {
     });
   };
 
+  const openDayHistory = useCallback(
+    (day: FoodCalendarDayVModel) => {
+      const parsed = new Date(day.Date);
+      if (Number.isNaN(parsed.getTime())) {
+        navigation.navigate('ExpenseHistory');
+        return;
+      }
+      const from = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 0, 0, 0);
+      const to = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999);
+      haptics.light();
+      navigation.navigate('ExpenseHistory', {
+        initialFromDate: from.toISOString(),
+        initialToDate: to.toISOString(),
+        initialDateLabel: `Ngày ${parsed.toLocaleDateString('vi-VN')}`,
+      });
+    },
+    [navigation]
+  );
+
   const heroSubtitle =
     period === 'today'
       ? 'Tổng chi tiêu hôm nay'
@@ -128,7 +151,38 @@ export const ExpenseDashboardScreen: React.FC = () => {
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
       {/* Header with Period Switcher & Month Selector */}
       <View style={styles.header}>
-        <Text style={[typography.h2, { marginBottom: 12 }]}>Chi tiêu thị giác</Text>
+        <View style={styles.headerTopRow}>
+          <Text style={typography.h2}>Chi tiêu thị giác</Text>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              onPress={() => {
+                haptics.light();
+                setIsCategoryModalOpen(true);
+              }}
+              style={styles.headerPillBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Quản lý danh mục chi tiêu"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <Tag color={colors.primary} size={15} />
+              <Text style={styles.headerPillText}>Danh mục</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('ExpenseHistory');
+              }}
+              style={styles.headerPillBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Xem toàn bộ lịch sử chi tiêu"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <History color={colors.text} size={15} />
+              <Text style={styles.headerPillText}>Lịch sử</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
         {/* Period Segmented Tabs */}
         <View style={styles.periodBar}>
@@ -228,6 +282,10 @@ export const ExpenseDashboardScreen: React.FC = () => {
             categories={summary?.Categories || []}
             calendarDays={calendarDays}
             showWeeklyTab={period === 'month'}
+            onSelectCategory={(categoryId) => {
+              haptics.light();
+              navigation.navigate('ExpenseHistory', { initialCategoryId: categoryId });
+            }}
           />
 
           {/* Visual Food Calendar (Monthly view) */}
@@ -236,14 +294,33 @@ export const ExpenseDashboardScreen: React.FC = () => {
               year={currentYear}
               month={currentMonth}
               days={calendarDays}
+              onViewDayExpenses={openDayHistory}
             />
           ) : null}
 
           {/* Recent Visual Expense Items */}
           <View style={styles.section}>
-            <View style={[commonStyles.row, { gap: 8, marginBottom: spacing.base }]}>
-              <ReceiptText color={colors.primary} size={18} />
-              <Text style={styles.sectionTitle}>Lịch sử món ăn & Snap chi tiêu</Text>
+            <View style={[commonStyles.rowBetween, { marginBottom: spacing.base }]}>
+              <View style={[commonStyles.row, { gap: 8, flex: 1 }]}>
+                <ReceiptText color={colors.primary} size={18} />
+                <Text style={styles.sectionTitle} numberOfLines={1}>
+                  Snap chi tiêu gần đây
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => {
+                  haptics.light();
+                  navigation.navigate('ExpenseHistory');
+                }}
+                style={styles.viewAllBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Xem tất cả lịch sử chi tiêu"
+                hitSlop={touchTarget.hitSlopSm}
+              >
+                <Text style={styles.viewAllText}>Xem tất cả</Text>
+                <ChevronRight color={colors.primary} size={15} />
+              </TouchableOpacity>
             </View>
 
             {summary?.RecentExpenses &&
@@ -301,6 +378,24 @@ export const ExpenseDashboardScreen: React.FC = () => {
           </View>
         </ScrollView>
       )}
+
+      <CategoryManagementModal
+        visible={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        onPressCreate={() => {
+          setIsCategoryModalOpen(false);
+          setIsCreateCategoryOpen(true);
+        }}
+        onCategoriesChanged={() => loadData(true)}
+      />
+
+      <QuickCategoryModal
+        visible={isCreateCategoryOpen}
+        onClose={() => setIsCreateCategoryOpen(false)}
+        onCreated={() => {
+          loadData(true);
+        }}
+      />
     </SafeAreaView>
   );
 };
@@ -315,6 +410,46 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    gap: 8,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    height: 36,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  headerPillText: {
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  viewAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 4,
+    paddingLeft: 8,
+  },
+  viewAllText: {
+    color: colors.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   periodBar: {
     flexDirection: 'row',

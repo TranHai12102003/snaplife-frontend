@@ -5,6 +5,7 @@ import { AppTabs, AppTabsParamList } from './AppTabs';
 import { ProfileScreen } from '../screens/profile/ProfileScreen';
 import { FriendsScreen } from '../screens/friends/FriendsScreen';
 import { PostDetailScreen } from '../screens/post/PostDetailScreen';
+import { ExpenseHistoryScreen } from '../screens/expense/ExpenseHistoryScreen';
 import { colors } from '../theme';
 
 export type MainStackParamList = {
@@ -12,6 +13,14 @@ export type MainStackParamList = {
   Profile: undefined;
   Friends: undefined;
   PostDetail: { postId: number };
+  ExpenseHistory:
+    | {
+        initialCategoryId?: number;
+        initialFromDate?: string;
+        initialToDate?: string;
+        initialDateLabel?: string;
+      }
+    | undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -28,6 +37,7 @@ export const MainNavigator = () => {
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="Friends" component={FriendsScreen} />
       <Stack.Screen name="PostDetail" component={PostDetailScreen} />
+      <Stack.Screen name="ExpenseHistory" component={ExpenseHistoryScreen} />
     </Stack.Navigator>
   );
 };

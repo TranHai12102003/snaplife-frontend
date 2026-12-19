@@ -13,6 +13,7 @@ interface ExpenseVisualChartsProps {
   categories: ExpenseCategoryBreakdownVModel[];
   calendarDays: FoodCalendarDayVModel[];
   showWeeklyTab: boolean;
+  onSelectCategory?: (categoryId: number) => void;
 }
 
 type ChartMode = 'category' | 'weekly';
@@ -21,6 +22,7 @@ export const ExpenseVisualCharts: React.FC<ExpenseVisualChartsProps> = ({
   categories,
   calendarDays,
   showWeeklyTab,
+  onSelectCategory,
 }) => {
   const [mode, setMode] = useState<ChartMode>('category');
 
@@ -118,8 +120,23 @@ export const ExpenseVisualCharts: React.FC<ExpenseVisualChartsProps> = ({
             {/* Accessible Ranked Category Breakdown (Icon + Label + Value + %) */}
             {sortedCategories.map((cat, idx) => {
               const visual = getCategoryVisual(cat.CategoryName, cat.Color);
+              const canFilter = Boolean(onSelectCategory && cat.CategoryId);
               return (
-                <View key={`${cat.CategoryName}-${idx}`} style={styles.categoryItem}>
+                <TouchableOpacity
+                  key={`${cat.CategoryName}-${idx}`}
+                  style={styles.categoryItem}
+                  activeOpacity={canFilter ? 0.72 : 1}
+                  disabled={!canFilter}
+                  onPress={() => {
+                    if (onSelectCategory && cat.CategoryId) {
+                      onSelectCategory(cat.CategoryId);
+                    }
+                  }}
+                  accessibilityRole={canFilter ? 'button' : undefined}
+                  accessibilityLabel={
+                    canFilter ? `Lọc lịch sử theo danh mục ${cat.CategoryName}` : undefined
+                  }
+                >
                   <View style={styles.categoryHeader}>
                     <View style={styles.categoryTitleRow}>
                       <View
@@ -156,7 +173,7 @@ export const ExpenseVisualCharts: React.FC<ExpenseVisualChartsProps> = ({
                       ]}
                     />
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </>
