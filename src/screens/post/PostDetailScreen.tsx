@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -20,6 +20,8 @@ import { postApi } from '../../api/postApi';
 import { chatApi } from '../../api/chatApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
 import { useChatStore } from '../../stores/useChatStore';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
@@ -51,6 +53,7 @@ const confirmDelete = (onConfirm: () => void) => {
 
 export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, route }) => {
   const { postId } = route.params;
+  const currentUserId = useAuthStore((s) => s.user?.Id);
 
   const [post, setPost] = useState<PostDetailVModel | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -84,6 +87,32 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
       loadPost();
     }, [loadPost])
   );
+
+  // Live reaction updates via SignalR while viewing PostDetailScreen
+  useEffect(() => {
+    const unsubscribe = subscribeChatRealtimeEvents({
+      onPostReactionUpdated: (payload) => {
+        if (payload.PostId !== postId) return;
+        setPost((curr) => {
+          if (!curr) return null;
+          const isSelfActor = Boolean(currentUserId && payload.ActorId === currentUserId);
+          return {
+            ...curr,
+            LikeCount: payload.TotalReactions,
+            TopReactions: Array.isArray(payload.TopReactions)
+              ? payload.TopReactions
+              : curr.TopReactions,
+            UserReaction: isSelfActor
+              ? payload.IsReacted
+                ? payload.CurrentReaction ?? null
+                : null
+              : curr.UserReaction,
+          };
+        });
+      },
+    });
+    return unsubscribe;
+  }, [postId, currentUserId]);
 
   const handleReact = async (id: number, reactionType: ReactionType) => {
     if (!post) return;

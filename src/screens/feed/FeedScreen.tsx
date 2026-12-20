@@ -41,6 +41,7 @@ import { relationshipApi } from '../../api/relationshipApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
 import { UserSummaryVModel } from '../../types/user.types';
 import { useChatStore } from '../../stores/useChatStore';
+import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { getFullMediaUrl } from '../../utils/formatters';
@@ -95,6 +96,33 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  // Live reaction count & top-emoji sync via SignalR (protects current user's own UserReaction)
+  useEffect(() => {
+    const unsubscribe = subscribeChatRealtimeEvents({
+      onPostReactionUpdated: (payload) => {
+        setPosts((prev) =>
+          prev.map((p) => {
+            if (p.Id !== payload.PostId) return p;
+            const isSelfActor = Boolean(user?.Id && payload.ActorId === user.Id);
+            return {
+              ...p,
+              LikeCount: payload.TotalReactions,
+              TopReactions: Array.isArray(payload.TopReactions)
+                ? payload.TopReactions
+                : p.TopReactions,
+              UserReaction: isSelfActor
+                ? payload.IsReacted
+                  ? payload.CurrentReaction ?? null
+                  : null
+                : p.UserReaction,
+            };
+          })
+        );
+      },
+    });
+    return unsubscribe;
+  }, [user?.Id]);
 
   const showToast = useCallback(
     (

@@ -8,6 +8,7 @@ import { API_CONFIG } from '../constants/config';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { ChatMessageVModel } from '../types/chat.types';
+import { ReactionType } from '../types/post.types';
 
 export interface ReceiveMessageEvent {
   ConversationId: number;
@@ -32,11 +33,23 @@ export interface UserTypingEvent {
   IsTyping: boolean;
 }
 
+export interface PostReactionUpdatedEvent {
+  PostId: number;
+  PostAuthorId: string;
+  ActorId: string;
+  IsReacted: boolean;
+  CurrentReaction?: ReactionType | null;
+  TotalReactions: number;
+  TopReactions: ReactionType[];
+  UpdatedAtUtc: string;
+}
+
 export interface ChatRealtimeListeners {
   onReceiveMessage?: (payload: ReceiveMessageEvent) => void;
   onMessagesRead?: (payload: MessagesReadEvent) => void;
   onMessageRecalled?: (payload: MessageRecalledEvent) => void;
   onUserTyping?: (payload: UserTypingEvent) => void;
+  onPostReactionUpdated?: (payload: PostReactionUpdatedEvent) => void;
 }
 
 const listeners = new Set<ChatRealtimeListeners>();
@@ -82,6 +95,11 @@ function createConnection(): HubConnection {
   hub.on('UserTyping', (payload: UserTypingEvent) => {
     if (!payload) return;
     listeners.forEach((l) => l.onUserTyping?.(payload));
+  });
+
+  hub.on('PostReactionUpdated', (payload: PostReactionUpdatedEvent) => {
+    if (!payload) return;
+    listeners.forEach((l) => l.onPostReactionUpdated?.(payload));
   });
 
   hub.onreconnected(() => {
