@@ -61,7 +61,9 @@ export const mediaApi = {
     formData.append('SubFolder', subFolder);
 
     // Content-Type is automatically handled for FormData in client.ts request interceptor
-    const response = await apiClient.post<UploadFileResponse>('/api/File/Upload', formData);
+    const response = await apiClient.post<UploadFileResponse>('/api/File/Upload', formData, {
+      timeout: 60000,
+    });
     return response.data;
   },
 };
