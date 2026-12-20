@@ -9,6 +9,7 @@ import {
   TextInput,
   Pressable,
   Platform,
+  Keyboard,
   useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -78,6 +79,8 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const barLayout = useRef<ReactionBarLayout | null>(null);
   const lastPhotoTapRef = useRef(0);
+  const replyInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const isReplyFocusedRef = useRef(false);
 
   // Animations: reaction button pop + double-tap floating heart
   const buttonScale = useRef(new Animated.Value(1)).current;
@@ -143,6 +146,15 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   };
 
   const handlePhotoPress = () => {
+    // If reply input is currently focused, first tap on photo cleanly exits typing mode
+    if (isReplyFocusedRef.current) {
+      isReplyFocusedRef.current = false;
+      replyInputRef.current?.blur();
+      Keyboard.dismiss();
+      onReplyFocusChange?.(false);
+      return;
+    }
+
     const now = Date.now();
     if (now - lastPhotoTapRef.current < DOUBLE_TAP_MS) {
       if (singleTapTimer.current) {
@@ -474,10 +486,17 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               {!post.IsOwner && onQuickReply ? (
                 <View style={[styles.locketReplyBar, webGlassStyle]}>
                   <TextInput
+                    ref={replyInputRef}
                     value={replyText}
                     onChangeText={setReplyText}
-                    onFocus={() => onReplyFocusChange?.(true)}
-                    onBlur={() => onReplyFocusChange?.(false)}
+                    onFocus={() => {
+                      isReplyFocusedRef.current = true;
+                      onReplyFocusChange?.(true);
+                    }}
+                    onBlur={() => {
+                      isReplyFocusedRef.current = false;
+                      onReplyFocusChange?.(false);
+                    }}
                     placeholder={`Gửi tin nhắn cho ${authorDisplayName}...`}
                     placeholderTextColor="rgba(248, 250, 252, 0.78)"
                     style={styles.locketReplyInput}

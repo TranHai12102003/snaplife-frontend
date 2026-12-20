@@ -12,6 +12,7 @@ import {
   Pressable,
   Alert,
   Platform,
+  Keyboard,
   KeyboardAvoidingView,
   LayoutChangeEvent,
 } from 'react-native';
@@ -78,7 +79,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [editingPost, setEditingPost] = useState<PostDetailVModel | null>(null);
   const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
   const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
-  const [isReplyInputFocused, setIsReplyInputFocused] = useState(false);
   const [pageHeight, setPageHeight] = useState(0);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
@@ -95,12 +95,25 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const isFetchingRef = useRef(false);
   const isReplyFocusedRef = useRef(false);
+  const isKeyboardOpenRef = useRef(false);
   const lastFetchedAtRef = useRef<number>(0);
   const lastRefreshParamRef = useRef<number | undefined>(undefined);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      isKeyboardOpenRef.current = true;
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      isKeyboardOpenRef.current = false;
+      isReplyFocusedRef.current = false;
+      // On Android, hiding the keyboard via system back/down button does not always blur TextInput
+      Keyboard.dismiss();
+    });
+
     return () => {
+      showSub.remove();
+      hideSub.remove();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -205,7 +218,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
       if (hasNewPostSignal) {
         lastRefreshParamRef.current = refreshParam;
-        fetchFeed(1, true, filter);
+        const nextFilter: FeedFilter =
+          filter === 'expense' && route.params?.isExpense === false ? 'all' : filter;
+        if (nextFilter !== filter) {
+          setFilter(nextFilter);
+        }
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        fetchFeed(1, true, nextFilter);
       } else if (lastFetchedAtRef.current === 0 || isStale) {
         fetchFeed(1, false, filter);
       }
@@ -215,7 +234,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         .getPendingFriendRequests()
         .then((reqs) => setPendingRequestCount(reqs.length))
         .catch(() => {});
-    }, [fetchFeed, filter, route.params?.refreshTimestamp])
+    }, [fetchFeed, filter, route.params?.refreshTimestamp, route.params?.isExpense])
   );
 
   const handleChangeFilter = useCallback(
@@ -234,7 +253,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const handleViewportLayout = useCallback((e: LayoutChangeEvent) => {
     // Freeze pageHeight while keyboard is open so snapToInterval never jumps posts
-    if (isReplyFocusedRef.current) return;
+    if (isReplyFocusedRef.current || isKeyboardOpenRef.current) return;
     const h = Math.round(e.nativeEvent.layout.height);
     if (h > 100) {
       setPageHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev));
@@ -243,7 +262,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const handleReplyFocusChange = useCallback((focused: boolean) => {
     isReplyFocusedRef.current = focused;
-    setIsReplyInputFocused(focused);
   }, []);
 
   const onRefresh = useCallback(() => {
@@ -609,7 +627,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
               data={posts}
               keyExtractor={keyExtractor}
               renderItem={renderPostItem}
-              scrollEnabled={!isReactionBarOpen && !isReplyInputFocused}
+              scrollEnabled={!isReactionBarOpen}
+              keyboardDismissMode="on-drag"
+              onScrollBeginDrag={() => {
+                if (isReplyFocusedRef.current || isKeyboardOpenRef.current) {
+                  isReplyFocusedRef.current = false;
+                  Keyboard.dismiss();
+                }
+              }}
               pagingEnabled={pageHeight > 0}
               snapToInterval={pageHeight > 0 ? pageHeight : undefined}
               snapToAlignment="start"

@@ -190,8 +190,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
       if (postRes.IsSuccess) {
         haptics.success();
+        const publishedAsExpense = isExpense;
         resetDraft();
-        navigation.navigate('FeedTab', { refreshTimestamp: Date.now() });
+        navigation.navigate('FeedTab', {
+          refreshTimestamp: Date.now(),
+          isExpense: publishedAsExpense,
+        });
       } else {
         Alert.alert('Lỗi', postRes.Message || 'Không thể đăng Snap.');
       }
@@ -230,16 +234,23 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
         ) : null}
       </View>
 
-      <KeyboardAvoidingView
-        style={commonStyles.flex1}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={commonStyles.scrollContent}
-          keyboardShouldPersistTaps="handled"
+      {!imageUri ? (
+        <View style={styles.cameraStage}>
+          <SnapLiveCamera
+            onPhotoCaptured={handlePhotoCaptured}
+            onPickGallery={pickImage}
+          />
+        </View>
+      ) : (
+        <KeyboardAvoidingView
+          style={commonStyles.flex1}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {/* Photo Box with Live Expense Pill Preview */}
-          {imageUri ? (
+          <ScrollView
+            contentContainerStyle={commonStyles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Photo Box with Live Expense Pill Preview */}
             <View style={styles.imagePreviewContainer}>
               <Image source={{ uri: imageUri }} style={styles.imagePreview} contentFit="cover" />
 
@@ -271,15 +282,8 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                 <RotateCcw color={colors.text} size={16} />
               </TouchableOpacity>
             </View>
-          ) : (
-            <SnapLiveCamera
-              onPhotoCaptured={handlePhotoCaptured}
-              onPickGallery={pickImage}
-            />
-          )}
 
-          {/* Compose Form (Only when photo is selected) */}
-          {imageUri ? (
+            {/* Compose Form (Only when photo is selected) */}
             <View style={commonStyles.card}>
               {/* Audience / Privacy Selector */}
               <Text style={styles.inputLabel}>Phạm vi chia sẻ</Text>
@@ -524,9 +528,9 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                 style={styles.publishBtn}
               />
             </View>
-          ) : null}
-        </ScrollView>
-      </KeyboardAvoidingView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
 
       <QuickCategoryModal
         visible={showAddCategory}
@@ -823,5 +827,14 @@ const styles = StyleSheet.create({
   },
   publishBtn: {
     marginTop: 4,
+  },
+  cameraStage: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.base,
+    paddingVertical: spacing.sm,
+    justifyContent: 'center',
   },
 });
