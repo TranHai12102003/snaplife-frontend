@@ -33,6 +33,10 @@ import { ChatMessageVModel } from '../../types/chat.types';
 import { UserSummaryVModel } from '../../types/user.types';
 import { useChatStore } from '../../stores/useChatStore';
 import { SnapReplyBubble } from '../../components/chat/SnapReplyBubble';
+import {
+  sendTypingIndicator,
+  subscribeChatRealtimeEvents,
+} from '../../services/chatSocket';
 import { getFullMediaUrl, parseServerDate } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import { MainStackParamList } from '../../navigation/MainNavigator';
@@ -103,8 +107,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   const [isSending, setIsSending] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [fullscreenImageUrl, setFullscreenImageUrl] = useState<string | null>(null);
+  const [isOtherTyping, setIsOtherTyping] = useState(false);
 
   const listRef = useRef<FlatList<ChatMessageVModel>>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const otherTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSelfTypingRef = useRef(false);
 
   const markRead = useCallback(async () => {
     try {
@@ -171,18 +179,105 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
     }, 60);
   }, []);
 
+  // Subscribe to real-time SignalR events for this conversation
+  useEffect(() => {
+    const unsubscribe = subscribeChatRealtimeEvents({
+      onReceiveMessage: (payload) => {
+        if (payload.ConversationId !== conversationId) return;
+        const incoming = payload.Message;
+        setMessages((prev) => {
+          if (prev.some((m) => m.Id === incoming.Id)) return prev;
+          return [...prev, incoming];
+        });
+        scrollToBottom();
+
+        if (!incoming.IsMine) {
+          setIsOtherTyping(false);
+          markRead();
+        }
+      },
+      onMessagesRead: (payload) => {
+        if (payload.ConversationId !== conversationId) return;
+        setOtherLastReadId((prev) => Math.max(prev ?? 0, payload.LastReadMessageId));
+      },
+      onMessageRecalled: (payload) => {
+        if (payload.ConversationId !== conversationId) return;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.Id === payload.MessageId
+              ? { ...m, IsRecalled: true, Content: null, MediaUrl: null, RepliedPost: null }
+              : m
+          )
+        );
+      },
+      onUserTyping: (payload) => {
+        if (payload.ConversationId !== conversationId) return;
+        if (otherTypingTimeoutRef.current) clearTimeout(otherTypingTimeoutRef.current);
+        setIsOtherTyping(payload.IsTyping);
+        if (payload.IsTyping) {
+          otherTypingTimeoutRef.current = setTimeout(() => setIsOtherTyping(false), 3500);
+        }
+      },
+    });
+
+    return () => {
+      unsubscribe();
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      if (otherTypingTimeoutRef.current) clearTimeout(otherTypingTimeoutRef.current);
+      if (isSelfTypingRef.current) {
+        isSelfTypingRef.current = false;
+        sendTypingIndicator(conversationId, false);
+      }
+    };
+  }, [conversationId, markRead, scrollToBottom]);
+
+  const handleInputChange = (text: string) => {
+    setInputText(text);
+    if (!canSendMessage) return;
+
+    const hasText = text.trim().length > 0;
+    if (hasText && !isSelfTypingRef.current) {
+      isSelfTypingRef.current = true;
+      sendTypingIndicator(conversationId, true);
+    }
+
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+
+    if (!hasText && isSelfTypingRef.current) {
+      isSelfTypingRef.current = false;
+      sendTypingIndicator(conversationId, false);
+      return;
+    }
+
+    if (hasText) {
+      typingTimeoutRef.current = setTimeout(() => {
+        if (isSelfTypingRef.current) {
+          isSelfTypingRef.current = false;
+          sendTypingIndicator(conversationId, false);
+        }
+      }, 2400);
+    }
+  };
+
   const handleSendText = async () => {
     const trimmed = inputText.trim();
     if (!trimmed || isSending || !canSendMessage) return;
 
     setIsSending(true);
     setInputText('');
+    if (isSelfTypingRef.current) {
+      isSelfTypingRef.current = false;
+      sendTypingIndicator(conversationId, false);
+    }
     haptics.light();
 
     try {
       const res = await chatApi.sendMessage(conversationId, { Content: trimmed });
       if (res.IsSuccess && res.Data) {
-        setMessages((prev) => [...prev, res.Data!]);
+        const sentMsg = res.Data;
+        setMessages((prev) =>
+          prev.some((m) => m.Id === sentMsg.Id) ? prev : [...prev, sentMsg]
+        );
         scrollToBottom();
       } else {
         setInputText(trimmed);
@@ -229,9 +324,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
       });
 
       if (res.IsSuccess && res.Data) {
+        const sentImg = res.Data;
         haptics.success();
         setInputText('');
-        setMessages((prev) => [...prev, res.Data!]);
+        setMessages((prev) =>
+          prev.some((m) => m.Id === sentImg.Id) ? prev : [...prev, sentImg]
+        );
         scrollToBottom();
       }
     } catch (error) {
@@ -439,7 +537,11 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
               <Text style={styles.headerName} numberOfLines={1}>
                 {otherDisplayName}
               </Text>
-              {otherUser?.UserName ? (
+              {isOtherTyping ? (
+                <Text style={styles.typingSub} numberOfLines={1}>
+                  đang nhập...
+                </Text>
+              ) : otherUser?.UserName ? (
                 <Text style={styles.headerSub} numberOfLines={1}>
                   @{otherUser.UserName}
                 </Text>
@@ -517,7 +619,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
               <View style={styles.inputPill}>
                 <TextInput
                   value={inputText}
-                  onChangeText={setInputText}
+                  onChangeText={handleInputChange}
                   placeholder="Gửi tin nhắn..."
                   placeholderTextColor={colors.textMuted}
                   style={styles.input}
@@ -630,6 +732,11 @@ const styles = StyleSheet.create({
   headerSub: {
     color: colors.textMuted,
     fontSize: 12,
+  },
+  typingSub: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
   },
   chatContainer: {
     flex: 1,

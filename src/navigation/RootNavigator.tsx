@@ -1,10 +1,19 @@
 import React, { useEffect } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { View, ActivityIndicator, StyleSheet, AppState } from 'react-native';
+import {
+  NavigationContainer,
+  DarkTheme,
+  createNavigationContainerRef,
+} from '@react-navigation/native';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useChatStore } from '../stores/useChatStore';
 import { AuthNavigator } from './AuthNavigator';
-import { MainNavigator } from './MainNavigator';
+import { MainNavigator, MainStackParamList } from './MainNavigator';
+import { InAppMessageBanner } from '../components/chat/InAppMessageBanner';
+import { startChatSocket, stopChatSocket } from '../services/chatSocket';
 import { colors } from '../theme';
+
+const navigationRef = createNavigationContainerRef<MainStackParamList>();
 
 const navTheme = {
   ...DarkTheme,
@@ -20,12 +29,42 @@ const navTheme = {
 
 export const RootNavigator = () => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const token = useAuthStore((state) => state.token);
   const isLoading = useAuthStore((state) => state.isLoading);
   const initAuth = useAuthStore((state) => state.initAuth);
 
   useEffect(() => {
     initAuth();
-  }, []);
+  }, [initAuth]);
+
+  // Manage real-time SignalR connection across authenticated lifecycle
+  useEffect(() => {
+    if (isAuthenticated && token) {
+      startChatSocket();
+    } else {
+      stopChatSocket();
+    }
+
+    return () => {
+      stopChatSocket();
+    };
+  }, [isAuthenticated, token]);
+
+  // Re-sync conversations & reconnect when app returns to foreground
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        startChatSocket();
+        useChatStore.getState().fetchConversations();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return (
@@ -36,13 +75,31 @@ export const RootNavigator = () => {
   }
 
   return (
-    <NavigationContainer theme={navTheme}>
-      {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
-    </NavigationContainer>
+    <View style={styles.root}>
+      <NavigationContainer ref={navigationRef} theme={navTheme}>
+        {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
+      </NavigationContainer>
+
+      {isAuthenticated ? (
+        <InAppMessageBanner
+          onOpenConversation={(banner) => {
+            if (navigationRef.isReady()) {
+              navigationRef.navigate('ChatDetail', {
+                conversationId: banner.conversationId,
+                initialOtherUser: banner.otherUser ?? null,
+              });
+            }
+          }}
+        />
+      ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
   splash: {
     flex: 1,
     backgroundColor: colors.background,
@@ -50,4 +107,3 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
-
