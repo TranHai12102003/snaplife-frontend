@@ -36,8 +36,11 @@ import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { PostCardSkeleton } from '../../components/common/Skeleton';
 import { postApi } from '../../api/postApi';
+import { chatApi } from '../../api/chatApi';
 import { relationshipApi } from '../../api/relationshipApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
+import { UserSummaryVModel } from '../../types/user.types';
+import { useChatStore } from '../../stores/useChatStore';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { getFullMediaUrl } from '../../utils/formatters';
@@ -71,7 +74,12 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
   const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastState, setToastState] = useState<{
+    message: string;
+    conversationId?: number;
+    otherUser?: UserSummaryVModel | null;
+  } | null>(null);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
 
   const flatListRef = useRef<FlatList<PostDetailVModel>>(null);
   const postsRef = useRef<PostDetailVModel[]>([]);
@@ -88,11 +96,24 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     };
   }, []);
 
-  const showToast = useCallback((message: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMessage(message);
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2400);
-  }, []);
+  const showToast = useCallback(
+    (
+      message: string,
+      options?: { conversationId?: number; otherUser?: UserSummaryVModel | null }
+    ) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setToastState({
+        message,
+        conversationId: options?.conversationId,
+        otherUser: options?.otherUser,
+      });
+      toastTimerRef.current = setTimeout(
+        () => setToastState(null),
+        options?.conversationId ? 3800 : 2400
+      );
+    },
+    []
+  );
 
   const fetchFeed = useCallback(
     async (pageNumber: number = 1, refresh: boolean = false, activeFilter: FeedFilter = filter) => {
@@ -265,11 +286,29 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   }, []);
 
   const handleQuickReply = useCallback(
-    (post: PostDetailVModel, _text: string) => {
+    async (post: PostDetailVModel, text: string) => {
       const targetName = post.Author?.FullName || post.Author?.UserName || 'bạn bè';
-      showToast(`Đã gửi phản hồi tới ${targetName}`);
+      try {
+        const res = await chatApi.replyToPost({
+          PostId: post.Id,
+          Content: text,
+        });
+        if (res.IsSuccess && res.Data) {
+          haptics.success();
+          fetchConversations();
+          showToast(`Đã gửi tới ${targetName}`, {
+            conversationId: res.Data.ConversationId,
+            otherUser: post.Author ?? null,
+          });
+        } else {
+          showToast(res.Message || 'Không thể gửi tin nhắn phản hồi.');
+        }
+      } catch (error) {
+        console.warn('Quick reply failed:', error);
+        showToast('Không thể gửi tin nhắn lúc này.');
+      }
     },
-    [showToast]
+    [showToast, fetchConversations]
   );
 
   const handleReactionBarVisibilityChange = useCallback((isOpen: boolean) => {
@@ -531,11 +570,27 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         />
       )}
 
-      {/* Subtle Toast for Instant Reply */}
-      {toastMessage ? (
-        <View style={styles.toastContainer} pointerEvents="none">
+      {/* Interactive Toast for Instant Reply */}
+      {toastState ? (
+        <View style={styles.toastContainer}>
           <CheckCircle2 color={colors.receive} size={16} />
-          <Text style={styles.toastText}>{toastMessage}</Text>
+          <Text style={styles.toastText}>{toastState.message}</Text>
+          {toastState.conversationId ? (
+            <TouchableOpacity
+              style={styles.toastActionBtn}
+              onPress={() => {
+                const targetId = toastState.conversationId!;
+                const targetUser = toastState.otherUser ?? null;
+                setToastState(null);
+                navigation.navigate('ChatDetail', {
+                  conversationId: targetId,
+                  initialOtherUser: targetUser,
+                });
+              }}
+            >
+              <Text style={styles.toastActionText}>Xem chat</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 
@@ -769,6 +824,18 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 13,
     fontWeight: '600',
+  },
+  toastActionBtn: {
+    marginLeft: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+  },
+  toastActionText: {
+    color: colors.onPrimary,
+    fontSize: 12,
+    fontWeight: '800',
   },
   sheetBackdrop: {
     flex: 1,

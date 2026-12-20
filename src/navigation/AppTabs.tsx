@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Users, Camera, Wallet, MessageCircle } from 'lucide-react-native';
@@ -9,6 +9,7 @@ import { SquadListScreen } from '../screens/squad/SquadListScreen';
 import { SnapCameraScreen } from '../screens/camera/SnapCameraScreen';
 import { ExpenseDashboardScreen } from '../screens/expense/ExpenseDashboardScreen';
 import { ChatListScreen } from '../screens/chat/ChatListScreen';
+import { useChatStore } from '../stores/useChatStore';
 
 export type AppTabsParamList = {
   FeedTab: { refreshTimestamp?: number } | undefined;
@@ -23,15 +24,21 @@ const Tab = createBottomTabNavigator<AppTabsParamList>();
 interface TabIconProps {
   focused: boolean;
   icon: React.ComponentType<{ color?: string; size?: number; strokeWidth?: number }>;
+  badgeCount?: number;
 }
 
-const TabIcon: React.FC<TabIconProps> = ({ focused, icon: Icon }) => (
+const TabIcon: React.FC<TabIconProps> = ({ focused, icon: Icon, badgeCount }) => (
   <View style={[styles.tabIconWrapper, focused && styles.tabIconWrapperActive]}>
     <Icon
       color={focused ? colors.primary : colors.textMuted}
       size={21}
       strokeWidth={focused ? 2.4 : 1.9}
     />
+    {badgeCount && badgeCount > 0 ? (
+      <View style={styles.tabBadge}>
+        <Text style={styles.tabBadgeText}>{badgeCount > 9 ? '9+' : badgeCount}</Text>
+      </View>
+    ) : null}
   </View>
 );
 
@@ -44,6 +51,12 @@ const CenterSnapIcon: React.FC<{ focused: boolean }> = ({ focused }) => (
 export const AppTabs = () => {
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const totalUnreadCount = useChatStore((s) => s.totalUnreadCount);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
+
+  useEffect(() => {
+    fetchConversations();
+  }, [fetchConversations]);
 
   return (
     <Tab.Navigator
@@ -108,7 +121,9 @@ export const AppTabs = () => {
         options={{
           tabBarLabel: 'Tin nhắn',
           tabBarAccessibilityLabel: 'Tin nhắn và trò chuyện nhóm',
-          tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={MessageCircle} />,
+          tabBarIcon: ({ focused }) => (
+            <TabIcon focused={focused} icon={MessageCircle} badgeCount={totalUnreadCount} />
+          ),
         }}
       />
     </Tab.Navigator>
@@ -133,6 +148,26 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  tabBadge: {
+    position: 'absolute',
+    top: -2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    backgroundColor: colors.secondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+  },
+  tabBadgeText: {
+    color: colors.text,
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   tabIconWrapperActive: {
     backgroundColor: colors.primaryTint,
