@@ -42,6 +42,7 @@ export interface ChatRealtimeListeners {
 const listeners = new Set<ChatRealtimeListeners>();
 let connection: HubConnection | null = null;
 let startPromise: Promise<void> | null = null;
+let stopPromise: Promise<void> | null = null;
 
 function buildHubUrl(): string {
   return `${API_CONFIG.BASE_URL.replace(/\/$/, '')}/hubs/chat`;
@@ -91,6 +92,10 @@ function createConnection(): HubConnection {
 }
 
 export async function startChatSocket(): Promise<void> {
+  if (stopPromise) {
+    await stopPromise;
+  }
+
   const token = useAuthStore.getState().token;
   if (!token) return;
 
@@ -107,7 +112,8 @@ export async function startChatSocket(): Promise<void> {
   }
 
   if (!startPromise) {
-    startPromise = connection
+    const activeConn = connection;
+    startPromise = activeConn
       .start()
       .catch((err) => {
         console.warn('[ChatSocket] Connection failed (REST fallback still active):', err?.message ?? err);
@@ -125,11 +131,15 @@ export async function stopChatSocket(): Promise<void> {
   connection = null;
   startPromise = null;
   if (current && current.state !== HubConnectionState.Disconnected) {
-    try {
-      await current.stop();
-    } catch {
-      // Ignore cleanup errors on logout
-    }
+    stopPromise = current
+      .stop()
+      .catch(() => {
+        // Ignore cleanup errors on logout
+      })
+      .finally(() => {
+        stopPromise = null;
+      });
+    await stopPromise;
   }
 }
 

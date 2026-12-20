@@ -150,7 +150,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     }
   };
 
-  const handleQuickReply = async (targetPost: PostDetailVModel, text: string) => {
+  const handleQuickReply = async (targetPost: PostDetailVModel, text: string): Promise<boolean> => {
     const targetName = targetPost.Author?.FullName || targetPost.Author?.UserName || 'bạn bè';
     try {
       const res = await chatApi.replyToPost({
@@ -165,12 +165,14 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
           conversationId: res.Data.ConversationId,
         });
         setTimeout(() => setReplyToast(null), 3800);
-      } else {
-        Alert.alert('Không thể gửi', res.Message || 'Vui lòng thử lại.');
+        return true;
       }
+      Alert.alert('Không thể gửi', res.Message || 'Vui lòng thử lại.');
+      return false;
     } catch (error) {
       console.warn('Reply post failed:', error);
       Alert.alert('Lỗi', 'Không thể gửi tin nhắn lúc này.');
+      return false;
     }
   };
 

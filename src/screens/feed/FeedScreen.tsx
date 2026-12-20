@@ -286,7 +286,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   }, []);
 
   const handleQuickReply = useCallback(
-    async (post: PostDetailVModel, text: string) => {
+    async (post: PostDetailVModel, text: string): Promise<boolean> => {
       const targetName = post.Author?.FullName || post.Author?.UserName || 'bạn bè';
       try {
         const res = await chatApi.replyToPost({
@@ -300,12 +300,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
             conversationId: res.Data.ConversationId,
             otherUser: post.Author ?? null,
           });
-        } else {
-          showToast(res.Message || 'Không thể gửi tin nhắn phản hồi.');
+          return true;
         }
+        showToast(res.Message || 'Không thể gửi tin nhắn phản hồi.');
+        return false;
       } catch (error) {
         console.warn('Quick reply failed:', error);
         showToast('Không thể gửi tin nhắn lúc này.');
+        return false;
       }
     },
     [showToast, fetchConversations]
