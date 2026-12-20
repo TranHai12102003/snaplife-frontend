@@ -110,9 +110,17 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   const [isOtherTyping, setIsOtherTyping] = useState(false);
 
   const listRef = useRef<FlatList<ChatMessageVModel>>(null);
+  const shouldSnapBottomOnWebRef = useRef(false);
+  const webSnapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const otherTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSelfTypingRef = useRef(false);
+
+  const isInverted = Platform.OS !== 'web' && messages.length > 0;
+  const listData = useMemo(
+    () => (isInverted ? [...messages].reverse() : messages),
+    [isInverted, messages]
+  );
 
   const markRead = useCallback(async () => {
     try {
@@ -133,6 +141,13 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         setOtherLastReadId(res.Data.OtherLastReadMessageId ?? null);
         setCanSendMessage(res.Data.CanSendMessage);
         setHasMore(res.Data.HasMore);
+        if (Platform.OS === 'web') {
+          shouldSnapBottomOnWebRef.current = true;
+          if (webSnapTimerRef.current) clearTimeout(webSnapTimerRef.current);
+          webSnapTimerRef.current = setTimeout(() => {
+            shouldSnapBottomOnWebRef.current = false;
+          }, 900);
+        }
         markRead();
       }
     } catch (error) {
@@ -143,9 +158,11 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   }, [conversationId, markRead]);
 
   useEffect(() => {
+    shouldSnapBottomOnWebRef.current = Platform.OS === 'web';
     setActiveConversationId(conversationId);
     loadMessages();
     return () => {
+      if (webSnapTimerRef.current) clearTimeout(webSnapTimerRef.current);
       setActiveConversationId(null);
       fetchConversations();
     };
@@ -153,6 +170,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
 
   const handleLoadOlder = async () => {
     if (!hasMore || isLoadingOlder || messages.length === 0) return;
+    shouldSnapBottomOnWebRef.current = false;
     setIsLoadingOlder(true);
     try {
       const oldestId = messages[0].Id;
@@ -175,7 +193,11 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
-      listRef.current?.scrollToEnd({ animated: true });
+      if (Platform.OS !== 'web') {
+        listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      } else {
+        listRef.current?.scrollToEnd({ animated: true });
+      }
     }, 60);
   }, []);
 
@@ -385,12 +407,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   const otherAvatarUrl = otherUser?.AvatarUrl ? getFullMediaUrl(otherUser.AvatarUrl) : null;
 
   const renderMessageItem: ListRenderItem<ChatMessageVModel> = ({ item, index }) => {
-    const prev = index > 0 ? messages[index - 1] : null;
-    const prevDate = parseServerDate(prev?.CreatedDate);
+    const older = isInverted ? listData[index + 1] : listData[index - 1];
+    const olderDate = parseServerDate(older?.CreatedDate);
     const currDate = parseServerDate(item.CreatedDate);
     const showTimeDivider =
-      !prev ||
-      (prevDate && currDate && currDate.getTime() - prevDate.getTime() > TIME_GAP_MS);
+      !older ||
+      (olderDate && currDate && currDate.getTime() - olderDate.getTime() > TIME_GAP_MS);
 
     const mediaUrl = item.MediaUrl ? getFullMediaUrl(item.MediaUrl) : null;
     const senderAvatar = item.SenderAvatarUrl
@@ -563,17 +585,43 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         ) : (
           <FlatList
             ref={listRef}
-            data={messages}
+            data={listData}
+            inverted={isInverted}
             keyExtractor={(item) => item.Id.toString()}
             renderItem={renderMessageItem}
             contentContainerStyle={styles.listContent}
-            onContentSizeChange={() => {
-              if (!isLoadingOlder && messages.length > 0) {
+            onLayout={() => {
+              if (!isInverted && shouldSnapBottomOnWebRef.current && messages.length > 0) {
                 listRef.current?.scrollToEnd({ animated: false });
               }
             }}
+            onContentSizeChange={() => {
+              if (!isInverted && shouldSnapBottomOnWebRef.current && messages.length > 0) {
+                listRef.current?.scrollToEnd({ animated: false });
+              }
+            }}
+            onScrollBeginDrag={() => {
+              shouldSnapBottomOnWebRef.current = false;
+            }}
+            onEndReached={isInverted ? handleLoadOlder : undefined}
+            onEndReachedThreshold={0.2}
             ListHeaderComponent={
-              hasMore ? (
+              !isInverted && hasMore ? (
+                <TouchableOpacity
+                  style={styles.loadOlderBtn}
+                  onPress={handleLoadOlder}
+                  disabled={isLoadingOlder}
+                >
+                  {isLoadingOlder ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Text style={styles.loadOlderText}>Tải tin nhắn cũ hơn</Text>
+                  )}
+                </TouchableOpacity>
+              ) : undefined
+            }
+            ListFooterComponent={
+              isInverted && hasMore ? (
                 <TouchableOpacity
                   style={styles.loadOlderBtn}
                   onPress={handleLoadOlder}

@@ -8,6 +8,7 @@ import { API_CONFIG } from '../constants/config';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { ChatMessageVModel } from '../types/chat.types';
+import { ReactionType } from '../types/post.types';
 
 export interface ReceiveMessageEvent {
   ConversationId: number;
@@ -32,16 +33,29 @@ export interface UserTypingEvent {
   IsTyping: boolean;
 }
 
+export interface PostReactionUpdatedEvent {
+  PostId: number;
+  PostAuthorId: string;
+  ActorId: string;
+  IsReacted: boolean;
+  CurrentReaction?: ReactionType | null;
+  TotalReactions: number;
+  TopReactions: ReactionType[];
+  UpdatedAtUtc: string;
+}
+
 export interface ChatRealtimeListeners {
   onReceiveMessage?: (payload: ReceiveMessageEvent) => void;
   onMessagesRead?: (payload: MessagesReadEvent) => void;
   onMessageRecalled?: (payload: MessageRecalledEvent) => void;
   onUserTyping?: (payload: UserTypingEvent) => void;
+  onPostReactionUpdated?: (payload: PostReactionUpdatedEvent) => void;
 }
 
 const listeners = new Set<ChatRealtimeListeners>();
 let connection: HubConnection | null = null;
 let startPromise: Promise<void> | null = null;
+let stopPromise: Promise<void> | null = null;
 
 function buildHubUrl(): string {
   return `${API_CONFIG.BASE_URL.replace(/\/$/, '')}/hubs/chat`;
@@ -83,6 +97,11 @@ function createConnection(): HubConnection {
     listeners.forEach((l) => l.onUserTyping?.(payload));
   });
 
+  hub.on('PostReactionUpdated', (payload: PostReactionUpdatedEvent) => {
+    if (!payload) return;
+    listeners.forEach((l) => l.onPostReactionUpdated?.(payload));
+  });
+
   hub.onreconnected(() => {
     useChatStore.getState().fetchConversations();
   });
@@ -91,6 +110,10 @@ function createConnection(): HubConnection {
 }
 
 export async function startChatSocket(): Promise<void> {
+  if (stopPromise) {
+    await stopPromise;
+  }
+
   const token = useAuthStore.getState().token;
   if (!token) return;
 
@@ -107,7 +130,8 @@ export async function startChatSocket(): Promise<void> {
   }
 
   if (!startPromise) {
-    startPromise = connection
+    const activeConn = connection;
+    startPromise = activeConn
       .start()
       .catch((err) => {
         console.warn('[ChatSocket] Connection failed (REST fallback still active):', err?.message ?? err);
@@ -125,11 +149,15 @@ export async function stopChatSocket(): Promise<void> {
   connection = null;
   startPromise = null;
   if (current && current.state !== HubConnectionState.Disconnected) {
-    try {
-      await current.stop();
-    } catch {
-      // Ignore cleanup errors on logout
-    }
+    stopPromise = current
+      .stop()
+      .catch(() => {
+        // Ignore cleanup errors on logout
+      })
+      .finally(() => {
+        stopPromise = null;
+      });
+    await stopPromise;
   }
 }
 

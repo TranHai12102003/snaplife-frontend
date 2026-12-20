@@ -34,7 +34,7 @@ export interface PostCardProps {
   onReact: (postId: number, reactionType: ReactionType) => void;
   onCommentPress?: (postId: number) => void;
   onReactionPress?: (postId: number) => void;
-  onQuickReply?: (post: PostDetailVModel, text: string) => void;
+  onQuickReply?: (post: PostDetailVModel, text: string) => Promise<boolean | void> | boolean | void;
   onReactionBarVisibilityChange?: (isOpen: boolean) => void;
   onOwnerMenuPress?: (post: PostDetailVModel) => void;
   onPhotoPress?: (post: PostDetailVModel) => void;
@@ -58,6 +58,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const [showReactions, setShowReactions] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(-1);
   const [replyText, setReplyText] = useState('');
+  const [isSendingReply, setIsSendingReply] = useState(false);
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
 
   const hoveredIndexRef = useRef(-1);
@@ -271,12 +272,19 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     hoveredIndexRef.current = -1;
   };
 
-  const handleSendQuickReply = () => {
+  const handleSendQuickReply = async () => {
     const trimmed = replyText.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSendingReply) return;
     haptics.light();
-    onQuickReply?.(post, trimmed);
-    setReplyText('');
+    setIsSendingReply(true);
+    try {
+      const result = await onQuickReply?.(post, trimmed);
+      if (result !== false) {
+        setReplyText('');
+      }
+    } finally {
+      setIsSendingReply(false);
+    }
   };
 
   const getDisplayReactions = (): string[] => {
@@ -563,8 +571,11 @@ const PostCardComponent: React.FC<PostCardProps> = ({
             />
             <TouchableOpacity
               onPress={handleSendQuickReply}
-              disabled={!replyText.trim()}
-              style={[styles.replySendBtn, !replyText.trim() && styles.replySendDisabled]}
+              disabled={!replyText.trim() || isSendingReply}
+              style={[
+                styles.replySendBtn,
+                (!replyText.trim() || isSendingReply) && styles.replySendDisabled,
+              ]}
               accessibilityRole="button"
               accessibilityLabel={`Gửi tin nhắn phản hồi cho ${authorDisplayName}`}
               hitSlop={touchTarget.hitSlopSm}

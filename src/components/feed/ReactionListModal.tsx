@@ -19,6 +19,7 @@ import { colors, radii, tabularNums, touchTarget, typography } from '../../theme
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import { REACTION_EMOJIS } from '../../constants/reactions';
+import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 
 interface ReactionListModalProps {
   visible: boolean;
@@ -89,23 +90,36 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
   useEffect(() => {
     if (visible && postId) {
       sheetTranslateY.setValue(0);
-      fetchReactions(postId);
+      fetchReactions(postId, false);
     } else {
       setReactions([]);
       setSelectedTab('all');
     }
   }, [visible, postId, sheetTranslateY]);
 
-  const fetchReactions = async (id: number) => {
-    setIsLoading(true);
+  // Silently refresh reaction list when open and a live reaction arrives for this post
+  useEffect(() => {
+    if (!visible || !postId) return;
+    const unsubscribe = subscribeChatRealtimeEvents({
+      onPostReactionUpdated: (payload) => {
+        if (payload.PostId === postId) {
+          fetchReactions(postId, true);
+        }
+      },
+    });
+    return unsubscribe;
+  }, [visible, postId]);
+
+  const fetchReactions = async (id: number, silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const data = await postApi.getPostReactions(id);
       setReactions(data || []);
     } catch (error) {
       console.warn('Failed to load reactions list:', error);
-      setReactions([]);
+      if (!silent) setReactions([]);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 
