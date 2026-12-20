@@ -12,6 +12,8 @@ import {
   Pressable,
   Alert,
   Platform,
+  KeyboardAvoidingView,
+  LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
@@ -29,12 +31,14 @@ import {
   Pin,
   Edit3,
   Trash2,
+  ChevronDown,
+  Check,
 } from 'lucide-react-native';
 import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
-import { PostCardSkeleton } from '../../components/common/Skeleton';
+import { LocketPostSkeleton } from '../../components/common/Skeleton';
 import { postApi } from '../../api/postApi';
 import { chatApi } from '../../api/chatApi';
 import { relationshipApi } from '../../api/relationshipApi';
@@ -74,6 +78,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [editingPost, setEditingPost] = useState<PostDetailVModel | null>(null);
   const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
   const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
+  const [isReplyInputFocused, setIsReplyInputFocused] = useState(false);
+  const [pageHeight, setPageHeight] = useState(0);
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const [toastState, setToastState] = useState<{
     message: string;
@@ -87,6 +94,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   postsRef.current = posts;
 
   const isFetchingRef = useRef(false);
+  const isReplyFocusedRef = useRef(false);
   const lastFetchedAtRef = useRef<number>(0);
   const lastRefreshParamRef = useRef<number | undefined>(undefined);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,15 +220,31 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const handleChangeFilter = useCallback(
     (nextFilter: FeedFilter) => {
+      setShowFilterMenu(false);
       if (nextFilter === filter) return;
       haptics.selection();
       setFilter(nextFilter);
       setIsLoading(true);
       setFetchError(null);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
       fetchFeed(1, false, nextFilter);
     },
     [filter, fetchFeed]
   );
+
+  const handleViewportLayout = useCallback((e: LayoutChangeEvent) => {
+    // Freeze pageHeight while keyboard is open so snapToInterval never jumps posts
+    if (isReplyFocusedRef.current) return;
+    const h = Math.round(e.nativeEvent.layout.height);
+    if (h > 100) {
+      setPageHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev));
+    }
+  }, []);
+
+  const handleReplyFocusChange = useCallback((focused: boolean) => {
+    isReplyFocusedRef.current = focused;
+    setIsReplyInputFocused(focused);
+  }, []);
 
   const onRefresh = useCallback(() => {
     fetchFeed(1, true, filter);
@@ -407,19 +431,24 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     ({ item }) => (
       <PostCard
         post={item}
+        variant="locket"
+        viewportHeight={pageHeight || undefined}
         onReact={handleReact}
         onReactionPress={handleReactionPress}
         onQuickReply={handleQuickReply}
         onReactionBarVisibilityChange={handleReactionBarVisibilityChange}
+        onReplyFocusChange={handleReplyFocusChange}
         onOwnerMenuPress={handleOwnerMenuPress}
         onPhotoPress={handlePhotoPress}
       />
     ),
     [
+      pageHeight,
       handleReact,
       handleReactionPress,
       handleQuickReply,
       handleReactionBarVisibilityChange,
+      handleReplyFocusChange,
       handleOwnerMenuPress,
       handlePhotoPress,
     ]
@@ -485,120 +514,203 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   return (
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
-      {/* Top Header with Brand & Profile Avatar */}
-      <View style={commonStyles.screenHeader}>
-        <Text style={[typography.h2, styles.headerTitle]}>SnapLife</Text>
+      {/* Compact Single-Row Locket Header: Brand | Center Filter Pill | Friends + Profile */}
+      <View style={styles.locketHeaderOuter}>
+        <View style={styles.locketHeader}>
+          <Text style={[typography.h3, styles.headerTitle]}>SnapLife</Text>
 
-        <View style={styles.headerRight}>
           <TouchableOpacity
-            style={styles.friendsBtn}
+            style={[
+              styles.centerFilterPill,
+              filter === 'expense' && styles.centerFilterPillExpense,
+            ]}
             onPress={() => {
-              haptics.light();
-              navigation.navigate('Friends');
+              haptics.selection();
+              setShowFilterMenu((v) => !v);
             }}
             accessibilityRole="button"
-            accessibilityLabel={
-              pendingRequestCount > 0
-                ? `Bạn bè, có ${pendingRequestCount} lời mời mới`
-                : 'Mở danh sách bạn bè'
-            }
+            accessibilityLabel="Chọn bộ lọc bảng tin"
             hitSlop={touchTarget.hitSlopSm}
           >
-            <Users color={colors.text} size={21} strokeWidth={2.1} />
-            {pendingRequestCount > 0 ? (
-              <View style={styles.requestBadge}>
-                <Text style={styles.requestBadgeText}>
-                  {pendingRequestCount > 9 ? '9+' : pendingRequestCount}
-                </Text>
-              </View>
+            {filter === 'expense' ? (
+              <Wallet color={colors.primary} size={13} />
             ) : null}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.avatarBtn}
-            onPress={() => navigation.navigate('Profile')}
-            accessibilityRole="button"
-            accessibilityLabel="Mở trang cá nhân"
-            hitSlop={touchTarget.hitSlopSm}
-          >
-            {userAvatar ? (
-              <Image source={{ uri: userAvatar }} style={styles.headerAvatar} />
-            ) : (
-              <View style={[styles.headerAvatar, styles.headerAvatarFallback]}>
-                <Text style={styles.headerAvatarInitial}>{userInitial}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Quick Scope Filter Bar */}
-      <View style={styles.filterBar}>
-        <TouchableOpacity
-          style={[styles.filterPill, filter === 'all' && styles.filterPillActive]}
-          onPress={() => handleChangeFilter('all')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: filter === 'all' }}
-        >
-          <Text style={[styles.filterPillText, filter === 'all' && styles.filterPillTextActive]}>
-            Tất cả bạn bè
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.filterPill, filter === 'expense' && styles.filterPillActive]}
-          onPress={() => handleChangeFilter('expense')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: filter === 'expense' }}
-        >
-          <Wallet
-            color={filter === 'expense' ? colors.primary : colors.textSecondary}
-            size={14}
-          />
-          <Text style={[styles.filterPillText, filter === 'expense' && styles.filterPillTextActive]}>
-            Có chi tiêu
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Feed List or Skeleton */}
-      {isLoading ? (
-        <View style={commonStyles.scrollContent}>
-          <PostCardSkeleton />
-          <PostCardSkeleton />
-        </View>
-      ) : (
-        <FlatList
-          ref={flatListRef}
-          data={posts}
-          keyExtractor={keyExtractor}
-          renderItem={renderPostItem}
-          scrollEnabled={!isReactionBarOpen}
-          initialNumToRender={4}
-          maxToRenderPerBatch={4}
-          windowSize={5}
-          contentContainerStyle={commonStyles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
+            <Text
+              style={[
+                styles.centerFilterText,
+                filter === 'expense' && styles.centerFilterTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              {filter === 'expense' ? 'Có chi tiêu' : 'Tất cả bạn bè'}
+            </Text>
+            <ChevronDown
+              color={filter === 'expense' ? colors.primary : colors.textSecondary}
+              size={14}
             />
-          }
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.4}
-          ListFooterComponent={
-            isLoadingMore ? (
-              <View style={{ paddingVertical: 16 }}>
-                <ActivityIndicator color={colors.primary} size="small" />
-              </View>
-            ) : undefined
-          }
-          ListEmptyComponent={renderEmpty}
-        />
-      )}
+          </TouchableOpacity>
+
+          <View style={styles.headerRight}>
+            <TouchableOpacity
+              style={styles.friendsBtn}
+              onPress={() => {
+                haptics.light();
+                navigation.navigate('Friends');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={
+                pendingRequestCount > 0
+                  ? `Bạn bè, có ${pendingRequestCount} lời mời mới`
+                  : 'Mở danh sách bạn bè'
+              }
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <Users color={colors.text} size={20} strokeWidth={2.1} />
+              {pendingRequestCount > 0 ? (
+                <View style={styles.requestBadge}>
+                  <Text style={styles.requestBadgeText}>
+                    {pendingRequestCount > 9 ? '9+' : pendingRequestCount}
+                  </Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.avatarBtn}
+              onPress={() => navigation.navigate('Profile')}
+              accessibilityRole="button"
+              accessibilityLabel="Mở trang cá nhân"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              {userAvatar ? (
+                <Image source={{ uri: userAvatar }} style={styles.headerAvatar} />
+              ) : (
+                <View style={[styles.headerAvatar, styles.headerAvatarFallback]}>
+                  <Text style={styles.headerAvatarInitial}>{userInitial}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      {/* Single-Post Locket Viewport with Vertical Snap Paging */}
+      <KeyboardAvoidingView
+        style={styles.feedFlex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 4 : 0}
+      >
+        <View style={styles.feedViewport} onLayout={handleViewportLayout}>
+          {isLoading ? (
+            <LocketPostSkeleton />
+          ) : (
+            <FlatList
+              ref={flatListRef}
+              data={posts}
+              keyExtractor={keyExtractor}
+              renderItem={renderPostItem}
+              scrollEnabled={!isReactionBarOpen && !isReplyInputFocused}
+              pagingEnabled={pageHeight > 0}
+              snapToInterval={pageHeight > 0 ? pageHeight : undefined}
+              snapToAlignment="start"
+              decelerationRate="fast"
+              disableIntervalMomentum
+              showsVerticalScrollIndicator={false}
+              getItemLayout={
+                pageHeight > 0
+                  ? (_data, index) => ({
+                      length: pageHeight,
+                      offset: pageHeight * index,
+                      index,
+                    })
+                  : undefined
+              }
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={5}
+              contentContainerStyle={posts.length === 0 ? styles.emptyListContent : undefined}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                <RefreshControl
+                  refreshing={isRefreshing}
+                  onRefresh={onRefresh}
+                  tintColor={colors.primary}
+                  colors={[colors.primary]}
+                />
+              }
+              onEndReached={handleLoadMore}
+              onEndReachedThreshold={0.4}
+              ListFooterComponent={
+                isLoadingMore ? (
+                  <View style={styles.loadMoreFooter}>
+                    <ActivityIndicator color={colors.primary} size="small" />
+                  </View>
+                ) : undefined
+              }
+              ListEmptyComponent={renderEmpty}
+            />
+          )}
+        </View>
+      </KeyboardAvoidingView>
+
+      {/* Filter Dropdown Modal (Locket-style) */}
+      <Modal
+        visible={showFilterMenu}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowFilterMenu(false)}
+      >
+        <Pressable
+          style={styles.filterDropdownBackdrop}
+          onPress={() => setShowFilterMenu(false)}
+        >
+          <View style={styles.filterDropdownCard}>
+            <TouchableOpacity
+              style={[
+                styles.filterOptionRow,
+                filter === 'all' && styles.filterOptionRowActive,
+              ]}
+              onPress={() => handleChangeFilter('all')}
+            >
+              <Users
+                color={filter === 'all' ? colors.primary : colors.textSecondary}
+                size={16}
+              />
+              <Text
+                style={[
+                  styles.filterOptionText,
+                  filter === 'all' && styles.filterOptionTextActive,
+                ]}
+              >
+                Tất cả bạn bè
+              </Text>
+              {filter === 'all' ? <Check color={colors.primary} size={16} /> : null}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.filterOptionRow,
+                filter === 'expense' && styles.filterOptionRowActive,
+              ]}
+              onPress={() => handleChangeFilter('expense')}
+            >
+              <Wallet
+                color={filter === 'expense' ? colors.primary : colors.textSecondary}
+                size={16}
+              />
+              <Text
+                style={[
+                  styles.filterOptionText,
+                  filter === 'expense' && styles.filterOptionTextActive,
+                ]}
+              >
+                Có chi tiêu
+              </Text>
+              {filter === 'expense' ? <Check color={colors.primary} size={16} /> : null}
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Modal>
 
       {/* Interactive Toast for Instant Reply */}
       {toastState ? (
@@ -699,14 +811,111 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 };
 
 const styles = StyleSheet.create({
+  locketHeaderOuter: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  locketHeader: {
+    height: 54,
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.base,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   headerTitle: {
     color: colors.primary,
     letterSpacing: -0.3,
+    fontWeight: '800',
+  },
+  centerFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxWidth: 185,
+  },
+  centerFilterPillExpense: {
+    backgroundColor: colors.primaryTint,
+    borderColor: colors.photoPillBorder,
+  },
+  centerFilterText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  centerFilterTextActive: {
+    color: colors.primary,
+  },
+  feedFlex: {
+    flex: 1,
+  },
+  feedViewport: {
+    flex: 1,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  loadMoreFooter: {
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  filterDropdownBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    alignItems: 'center',
+    paddingTop: 102,
+  },
+  filterDropdownCard: {
+    width: 220,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    padding: 6,
+    gap: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    elevation: 12,
+  },
+  filterOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: radii.md,
+  },
+  filterOptionRowActive: {
+    backgroundColor: colors.primaryTint,
+  },
+  filterOptionText: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  filterOptionTextActive: {
+    color: colors.primary,
+    fontWeight: '700',
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
   },
   friendsBtn: {
     width: 44,
@@ -757,45 +966,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.base,
-    paddingVertical: 10,
-    width: '100%',
-    maxWidth: 540,
-    alignSelf: 'center',
-  },
-  filterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  filterPillActive: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
-  },
-  filterPillText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  filterPillTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 64,
     paddingHorizontal: 28,
+    paddingVertical: 40,
   },
   emptyIconContainer: {
     width: 72,
@@ -838,7 +1013,7 @@ const styles = StyleSheet.create({
   },
   toastContainer: {
     position: 'absolute',
-    bottom: 16,
+    top: 66,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
@@ -849,6 +1024,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: radii.pill,
+    zIndex: 500,
+    elevation: 10,
   },
   toastText: {
     color: colors.text,
