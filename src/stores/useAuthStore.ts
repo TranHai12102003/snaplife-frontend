@@ -12,6 +12,7 @@ import {
   MaskInput,
   normalizePermissionsMap,
 } from '../utils/permissionEngine';
+import { useChatStore } from './useChatStore';
 
 interface AuthState {
   token: string | null;
@@ -166,6 +167,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       removeStorageItem(API_CONFIG.REFRESH_TOKEN_KEY),
       removeStorageItem(API_CONFIG.USER_INFO_KEY),
     ]);
+    useChatStore.getState().reset();
 
     set({
       token: null,

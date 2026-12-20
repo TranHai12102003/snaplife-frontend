@@ -7,6 +7,8 @@ import { FriendsScreen } from '../screens/friends/FriendsScreen';
 import { PostDetailScreen } from '../screens/post/PostDetailScreen';
 import { ExpenseHistoryScreen } from '../screens/expense/ExpenseHistoryScreen';
 import { AdminPermissionScreen } from '../screens/admin/AdminPermissionScreen';
+import { ChatDetailScreen } from '../screens/chat/ChatDetailScreen';
+import { UserSummaryVModel } from '../types/user.types';
 import { colors } from '../theme';
 
 export type MainStackParamList = {
@@ -23,6 +25,10 @@ export type MainStackParamList = {
       }
     | undefined;
   AdminPermissions: undefined;
+  ChatDetail: {
+    conversationId: number;
+    initialOtherUser?: UserSummaryVModel | null;
+  };
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -41,6 +47,7 @@ export const MainNavigator = () => {
       <Stack.Screen name="PostDetail" component={PostDetailScreen} />
       <Stack.Screen name="ExpenseHistory" component={ExpenseHistoryScreen} />
       <Stack.Screen name="AdminPermissions" component={AdminPermissionScreen} />
+      <Stack.Screen name="ChatDetail" component={ChatDetailScreen} />
     </Stack.Navigator>
   );
 };

@@ -14,10 +14,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle } from 'lucide-react-native';
+import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
 import { postApi } from '../../api/postApi';
+import { chatApi } from '../../api/chatApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
+import { useChatStore } from '../../stores/useChatStore';
 import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
@@ -57,6 +59,11 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   const [showOwnerSheet, setShowOwnerSheet] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPhotoViewer, setShowPhotoViewer] = useState(false);
+  const [replyToast, setReplyToast] = useState<{
+    message: string;
+    conversationId?: number;
+  } | null>(null);
+  const fetchConversations = useChatStore((s) => s.fetchConversations);
 
   const loadPost = useCallback(async () => {
     setIsLoading(true);
@@ -143,6 +150,30 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     }
   };
 
+  const handleQuickReply = async (targetPost: PostDetailVModel, text: string) => {
+    const targetName = targetPost.Author?.FullName || targetPost.Author?.UserName || 'bạn bè';
+    try {
+      const res = await chatApi.replyToPost({
+        PostId: targetPost.Id,
+        Content: text,
+      });
+      if (res.IsSuccess && res.Data) {
+        haptics.success();
+        fetchConversations();
+        setReplyToast({
+          message: `Đã gửi tới ${targetName}`,
+          conversationId: res.Data.ConversationId,
+        });
+        setTimeout(() => setReplyToast(null), 3800);
+      } else {
+        Alert.alert('Không thể gửi', res.Message || 'Vui lòng thử lại.');
+      }
+    } catch (error) {
+      console.warn('Reply post failed:', error);
+      Alert.alert('Lỗi', 'Không thể gửi tin nhắn lúc này.');
+    }
+  };
+
   const handleDelete = () => {
     if (!post) return;
     setShowOwnerSheet(false);
@@ -191,6 +222,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
             post={post}
             onReact={handleReact}
             onReactionPress={() => setShowReactionList(true)}
+            onQuickReply={handleQuickReply}
             onOwnerMenuPress={() => setShowOwnerSheet(true)}
             onPhotoPress={() => setShowPhotoViewer(true)}
           />
@@ -202,6 +234,28 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         postId={post?.Id ?? null}
         onClose={() => setShowReactionList(false)}
       />
+
+      {replyToast ? (
+        <View style={styles.toastContainer}>
+          <CheckCircle2 color={colors.receive} size={16} />
+          <Text style={styles.toastText}>{replyToast.message}</Text>
+          {replyToast.conversationId ? (
+            <TouchableOpacity
+              style={styles.toastActionBtn}
+              onPress={() => {
+                const targetId = replyToast.conversationId!;
+                setReplyToast(null);
+                navigation.navigate('ChatDetail', {
+                  conversationId: targetId,
+                  initialOtherUser: post?.Author ?? null,
+                });
+              }}
+            >
+              <Text style={styles.toastActionText}>Xem chat</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : null}
 
       <PhotoViewerModal
         visible={showPhotoViewer}
@@ -337,5 +391,36 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 14,
     fontWeight: '700',
+  },
+  toastContainer: {
+    position: 'absolute',
+    bottom: 20,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radii.pill,
+  },
+  toastText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  toastActionBtn: {
+    marginLeft: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+  },
+  toastActionText: {
+    color: colors.onPrimary,
+    fontSize: 12,
+    fontWeight: '800',
   },
 });
