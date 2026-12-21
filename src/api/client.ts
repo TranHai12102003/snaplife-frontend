@@ -121,6 +121,15 @@ const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
   return activeRefreshPromise;
 };
 
+/**
+ * Shared single-flight JWT refresh helper for non-Axios transports (e.g., SignalR).
+ * Reuses any in-flight refresh call so REST & SignalR never collide on refresh-token rotation.
+ */
+export const refreshAccessToken = async (): Promise<string | null> => {
+  const refreshed = await performSingleFlightRefresh();
+  return refreshed?.Token ?? null;
+};
+
 export const apiClient = axios.create({
   baseURL: API_CONFIG.BASE_URL,
   timeout: API_CONFIG.TIMEOUT_MS,

@@ -29,6 +29,7 @@ const navTheme = {
 
 export const RootNavigator = () => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const token = useAuthStore((state) => state.token);
   const isLoading = useAuthStore((state) => state.isLoading);
   const initAuth = useAuthStore((state) => state.initAuth);
 
@@ -36,12 +37,9 @@ export const RootNavigator = () => {
     initAuth();
   }, [initAuth]);
 
-  // Manage real-time SignalR connection across authenticated lifecycle
-  // (do not tear down socket on silent token refresh; accessTokenFactory reads latest token dynamically)
+  // Tear down real-time SignalR connection only on logout or unmount
   useEffect(() => {
-    if (isAuthenticated) {
-      startChatSocket();
-    } else {
+    if (!isAuthenticated) {
       stopChatSocket();
     }
 
@@ -49,6 +47,13 @@ export const RootNavigator = () => {
       stopChatSocket();
     };
   }, [isAuthenticated]);
+
+  // Connect (or reconnect if disconnected) whenever authenticated or after a silent JWT refresh
+  useEffect(() => {
+    if (isAuthenticated && token) {
+      startChatSocket();
+    }
+  }, [isAuthenticated, token]);
 
   // Re-sync conversations & reconnect when app returns to foreground
   useEffect(() => {
