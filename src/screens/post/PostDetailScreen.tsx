@@ -88,7 +88,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     }, [loadPost])
   );
 
-  // Live reaction updates via SignalR while viewing PostDetailScreen
+  // Live reaction updates via SignalR while viewing PostDetailScreen (Strict Locket privacy)
   useEffect(() => {
     const unsubscribe = subscribeChatRealtimeEvents({
       onPostReactionUpdated: (payload) => {
@@ -96,12 +96,19 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         setPost((curr) => {
           if (!curr) return null;
           const isSelfActor = Boolean(currentUserId && payload.ActorId === currentUserId);
+          if (curr.IsOwner) {
+            return {
+              ...curr,
+              LikeCount: payload.TotalReactions,
+              TopReactions: Array.isArray(payload.TopReactions)
+                ? payload.TopReactions
+                : curr.TopReactions,
+            };
+          }
           return {
             ...curr,
-            LikeCount: payload.TotalReactions,
-            TopReactions: Array.isArray(payload.TopReactions)
-              ? payload.TopReactions
-              : curr.TopReactions,
+            LikeCount: 0,
+            TopReactions: [],
             UserReaction: isSelfActor
               ? payload.IsReacted
                 ? payload.CurrentReaction ?? null
@@ -115,33 +122,15 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   }, [postId, currentUserId]);
 
   const handleReact = async (id: number, reactionType: ReactionType) => {
-    if (!post) return;
+    if (!post || post.IsOwner) return;
     const snapshot = post;
-
     const isUnreacting = post.UserReaction === reactionType;
-    const prevReaction = post.UserReaction;
-    const wasReacted = !!prevReaction;
-    const nextCount = isUnreacting
-      ? Math.max(0, post.LikeCount - 1)
-      : wasReacted
-      ? post.LikeCount
-      : post.LikeCount + 1;
-
-    let nextTop = [...(post.TopReactions || [])];
-    if (nextCount === 0) nextTop = [];
-    else if (isUnreacting) nextTop = nextTop.filter((t) => t !== reactionType);
-    else if (nextCount === 1) nextTop = [reactionType];
-    else {
-      if (wasReacted && prevReaction) nextTop = nextTop.filter((t) => t !== prevReaction);
-      if (!nextTop.includes(reactionType)) nextTop = [reactionType, ...nextTop];
-      nextTop = nextTop.slice(0, Math.min(3, nextCount));
-    }
 
     setPost({
       ...post,
       UserReaction: isUnreacting ? null : reactionType,
-      LikeCount: nextCount,
-      TopReactions: nextTop,
+      LikeCount: 0,
+      TopReactions: [],
     });
 
     try {
@@ -152,8 +141,8 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
             ? {
                 ...curr,
                 UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
-                LikeCount: res.TotalReactions,
-                TopReactions: Array.isArray(res.TopReactions) ? res.TopReactions : curr.TopReactions,
+                LikeCount: 0,
+                TopReactions: [],
               }
             : null
         );
@@ -252,7 +241,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
           <PostCard
             post={post}
             onReact={handleReact}
-            onReactionPress={() => setShowReactionList(true)}
+            onReactionPress={post.IsOwner ? () => setShowReactionList(true) : undefined}
             onQuickReply={handleQuickReply}
             onOwnerMenuPress={() => setShowOwnerSheet(true)}
             onPhotoPress={() => setShowPhotoViewer(true)}
