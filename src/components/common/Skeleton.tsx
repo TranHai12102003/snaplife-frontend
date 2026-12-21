@@ -86,10 +86,12 @@ export const PostCardSkeleton: React.FC = () => (
 
 export const LocketPostSkeleton: React.FC = () => (
   <View style={styles.locketWrap}>
-    <SkeletonBox width="100%" height={360} borderRadius={32} />
-    <View style={styles.locketFooterRow}>
-      <SkeletonBox width={120} height={38} borderRadius={radii.pill} />
+    <SkeletonBox width="100%" height={360} borderRadius={38} />
+    <View style={styles.locketMetaRow}>
+      <SkeletonBox width={26} height={26} borderRadius={13} />
+      <SkeletonBox width={132} height={16} borderRadius={radii.pill} />
     </View>
+    <SkeletonBox width="100%" height={54} borderRadius={radii.pill} style={{ marginTop: 24 }} />
   </View>
 );
 
@@ -142,14 +144,16 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     alignSelf: 'center',
-    paddingHorizontal: spacing.base,
+    paddingHorizontal: 10,
     justifyContent: 'center',
+    alignItems: 'center',
     flex: 1,
   },
-  locketFooterRow: {
+  locketMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 8,
     marginTop: 14,
   },
   dashboardWrap: {

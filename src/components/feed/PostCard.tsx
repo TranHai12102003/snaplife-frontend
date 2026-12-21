@@ -9,7 +9,7 @@ import {
   TextInput,
   Pressable,
   Platform,
-  Keyboard,
+  Easing,
   useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -23,11 +23,14 @@ import {
   Users,
   Pin,
   MoreHorizontal,
+  Sparkles,
+  SmilePlus,
 } from 'lucide-react-native';
 import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.types';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '../../theme';
 import { formatCurrency, formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { ReactionPickerBar, ReactionBarLayout } from './ReactionPickerBar';
+import { EmojiBurstOverlay, EmojiBurstTrigger } from './EmojiBurstOverlay';
 import { REACTION_EMOJIS } from '../../constants/reactions';
 import { CategoryIcon } from '../common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
@@ -38,12 +41,12 @@ export interface PostCardProps {
   onCommentPress?: (postId: number) => void;
   onReactionPress?: (postId: number) => void;
   onQuickReply?: (post: PostDetailVModel, text: string) => Promise<boolean | void> | boolean | void;
+  onOpenQuickReply?: (post: PostDetailVModel) => void;
   onReactionBarVisibilityChange?: (isOpen: boolean) => void;
   onOwnerMenuPress?: (post: PostDetailVModel) => void;
   onPhotoPress?: (post: PostDetailVModel) => void;
   variant?: 'classic' | 'locket';
   viewportHeight?: number;
-  onReplyFocusChange?: (isFocused: boolean) => void;
 }
 
 export { REACTION_EMOJIS };
@@ -57,12 +60,12 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   onCommentPress,
   onReactionPress,
   onQuickReply,
+  onOpenQuickReply,
   onReactionBarVisibilityChange,
   onOwnerMenuPress,
   onPhotoPress,
   variant = 'classic',
   viewportHeight,
-  onReplyFocusChange,
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const [showReactions, setShowReactions] = useState(false);
@@ -70,6 +73,8 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const [replyText, setReplyText] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
+  const [emojiBurst, setEmojiBurst] = useState<EmojiBurstTrigger | null>(null);
+  const burstKeyRef = useRef(0);
 
   const hoveredIndexRef = useRef(-1);
   const isHolding = useRef(false);
@@ -79,11 +84,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const singleTapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const barLayout = useRef<ReactionBarLayout | null>(null);
   const lastPhotoTapRef = useRef(0);
-  const replyInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const isReplyFocusedRef = useRef(false);
 
-  // Animations: reaction button pop + double-tap floating heart
+  // Animations: reaction button pop, quick-slot bounce + double-tap floating heart
   const buttonScale = useRef(new Animated.Value(1)).current;
+  const quickEmojiScales = useRef([
+    new Animated.Value(1),
+    new Animated.Value(1),
+    new Animated.Value(1),
+  ]).current;
   const heartScale = useRef(new Animated.Value(0)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const heartTranslateY = useRef(new Animated.Value(0)).current;
@@ -104,11 +112,60 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const authorDisplayName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
   const currentEmoji = REACTION_EMOJIS.find((r) => r.type === post.UserReaction);
 
+  const triggerEmojiBurst = (type: ReactionType) => {
+    const found = REACTION_EMOJIS.find((r) => r.type === type);
+    if (!found) return;
+    burstKeyRef.current += 1;
+    setEmojiBurst({ emoji: found.emoji, key: burstKeyRef.current });
+  };
+
   const triggerButtonPop = () => {
+    buttonScale.stopAnimation();
     Animated.sequence([
-      Animated.timing(buttonScale, { toValue: 0.78, duration: 65, useNativeDriver: true }),
-      Animated.spring(buttonScale, { toValue: 1.28, friction: 4, tension: 180, useNativeDriver: true }),
-      Animated.spring(buttonScale, { toValue: 1.0, friction: 5, useNativeDriver: true }),
+      Animated.timing(buttonScale, {
+        toValue: 0.82,
+        duration: 60,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScale, {
+        toValue: 1.24,
+        duration: 110,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScale, {
+        toValue: 1.0,
+        duration: 120,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  const triggerQuickEmojiPop = (slotIndex: number) => {
+    const anim = quickEmojiScales[slotIndex];
+    if (!anim) return;
+    anim.stopAnimation();
+    Animated.sequence([
+      Animated.timing(anim, {
+        toValue: 0.8,
+        duration: 55,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(anim, {
+        toValue: 1.26,
+        duration: 110,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(anim, {
+        toValue: 1.0,
+        duration: 115,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
     ]).start();
   };
 
@@ -146,12 +203,11 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   };
 
   const handlePhotoPress = () => {
-    // If reply input is currently focused, first tap on photo cleanly exits typing mode
-    if (isReplyFocusedRef.current) {
-      isReplyFocusedRef.current = false;
-      replyInputRef.current?.blur();
-      Keyboard.dismiss();
-      onReplyFocusChange?.(false);
+    // Post owners cannot self-react: single tap opens fullscreen photo immediately with zero delay
+    if (post.IsOwner) {
+      if (onPhotoPress && mediaUrl) {
+        onPhotoPress(post);
+      }
       return;
     }
 
@@ -197,11 +253,29 @@ const PostCardComponent: React.FC<PostCardProps> = ({
 
   const handleSelectReaction = (type: ReactionType) => {
     closeBar();
+    if (post.IsOwner) return;
+    if (post.UserReaction !== type) {
+      triggerEmojiBurst(type);
+    }
     onReact(post.Id, type);
     triggerButtonPop();
   };
 
+  const handleQuickEmojiPress = (type: ReactionType, slotIndex: number) => {
+    if (post.IsOwner) return;
+    if (isBarOpen.current) {
+      closeBar();
+    }
+    haptics.light();
+    triggerQuickEmojiPop(slotIndex);
+    if (post.UserReaction !== type) {
+      triggerEmojiBurst(type);
+    }
+    onReact(post.Id, type);
+  };
+
   const handlePressReact = () => {
+    if (post.IsOwner) return;
     haptics.light();
     if (post.UserReaction) {
       onReact(post.Id, post.UserReaction);
@@ -329,19 +403,36 @@ const PostCardComponent: React.FC<PostCardProps> = ({
 
   const displayReactions = getDisplayReactions();
   const canRevealAmount = post.IsExpense && (post.ShowAmountToFriends || post.IsOwner);
+  const hasPositiveAmount = canRevealAmount && post.Amount !== undefined && post.Amount > 0;
   const showExpensePill =
     post.IsExpense && (canRevealAmount || Boolean(post.FoodName || post.ExpenseCategoryName));
 
+  // Build the 3 quick-react slots: default [❤️, 😂, 🤤]; if user chose one of [🔥, 😮, 😢], show it in slot 3
+  const quickEmojiSlots = (() => {
+    const defaults = [REACTION_EMOJIS[0], REACTION_EMOJIS[1], REACTION_EMOJIS[2]];
+    if (post.UserReaction) {
+      const extraSelected = REACTION_EMOJIS.slice(3).find((r) => r.type === post.UserReaction);
+      if (extraSelected) {
+        return [defaults[0], defaults[1], extraSelected];
+      }
+    }
+    return defaults;
+  })();
+
   // Locket-style single-post full-viewport layout
   if (variant === 'locket') {
-    const maxFrameWidth = Math.min(windowWidth - 24, 460);
+    const fullWidth = Math.min(windowWidth - 20, 440);
+    const hasSubMeta = Boolean(
+      post.LocationName || post.Privacy === PrivacyLevel.Private || (post.IsPinned && post.IsOwner)
+    );
+    const verticalChrome = hasSubMeta ? 162 : 140;
     const availablePhotoHeight = viewportHeight
-      ? Math.max(250, viewportHeight - 86)
-      : maxFrameWidth;
-    const photoWidth = Math.min(maxFrameWidth, availablePhotoHeight);
-    const photoHeight = Math.min(availablePhotoHeight, Math.round(photoWidth * 1.08));
+      ? Math.max(250, viewportHeight - verticalChrome)
+      : fullWidth;
+    const photoSize = Math.min(fullWidth, availablePhotoHeight);
     const webGlassStyle =
       Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)' } as any) : null;
+    const showTopOverlay = showExpensePill || Boolean(post.IsOwner && onOwnerMenuPress);
 
     return (
       <View
@@ -351,19 +442,23 @@ const PostCardComponent: React.FC<PostCardProps> = ({
           showReactions && styles.cardElevated,
         ]}
       >
-        <View style={[styles.locketColumn, { width: photoWidth }]}>
-          {/* Large Rounded Locket Snap Frame (1:1 -> 1:1.08, preserves full photo) */}
+        {/* Cohesive Centered Locket Stack: Photo -> 14px -> Meta -> 24px -> Bottom Dock */}
+        <View style={[styles.locketStack, { width: fullWidth }]}>
           <View
             style={[
               styles.locketPhotoFrame,
-              { width: photoWidth, height: photoHeight },
+              { width: photoSize, height: photoSize },
             ]}
           >
-            {/* Base Photo Pressable (Single-tap fullscreen / Double-tap heart) */}
+            {/* Base Photo Pressable (Single-tap fullscreen / Double-tap heart for friends only) */}
             <Pressable
               onPress={handlePhotoPress}
               style={styles.locketPhotoPressable}
-              accessibilityHint="Chạm để xem toàn màn hình, chạm hai lần để thả tim nhanh"
+              accessibilityHint={
+                post.IsOwner
+                  ? 'Chạm để xem toàn màn hình'
+                  : 'Chạm để xem toàn màn hình, chạm hai lần để thả tim nhanh'
+              }
             >
               {mediaUrl ? (
                 <Image
@@ -380,95 +475,73 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                 </View>
               )}
 
-              {/* Double-Tap Floating Heart Feedback */}
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.floatingHeart,
-                  {
-                    opacity: heartOpacity,
-                    transform: [{ scale: heartScale }, { translateY: heartTranslateY }],
-                  },
-                ]}
-              >
-                <Heart
-                  color={colors.secondary}
-                  fill={colors.secondary}
-                  size={88}
-                  strokeWidth={1.5}
-                />
-              </Animated.View>
+              {/* Double-Tap Floating Heart Feedback & Locket Rising Emoji Burst (friends only) */}
+              {!post.IsOwner ? (
+                <>
+                  <EmojiBurstOverlay burst={emojiBurst} />
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.floatingHeart,
+                      {
+                        opacity: heartOpacity,
+                        transform: [{ scale: heartScale }, { translateY: heartTranslateY }],
+                      },
+                    ]}
+                  >
+                    <Heart
+                      color={colors.secondary}
+                      fill={colors.secondary}
+                      size={88}
+                      strokeWidth={1.5}
+                    />
+                  </Animated.View>
+                </>
+              ) : null}
             </Pressable>
 
-            {/* Sibling Top Overlay: Translucent Author Pill & Owner Menu */}
-            <View style={styles.locketTopOverlay} pointerEvents="box-none">
-              <View style={[styles.locketAuthorPill, webGlassStyle]}>
-                {authorAvatar ? (
-                  <Image
-                    source={{ uri: authorAvatar }}
-                    style={styles.locketAvatar}
-                    cachePolicy="memory-disk"
-                  />
-                ) : (
-                  <View style={[styles.locketAvatar, styles.avatarPlaceholder]}>
-                    <Text style={styles.locketAvatarInitial}>
-                      {authorDisplayName[0]?.toUpperCase() || 'S'}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={styles.locketAuthorTextWrap}>
-                  <View style={styles.locketAuthorLine}>
-                    <Text style={styles.locketAuthorName} numberOfLines={1}>
-                      {authorDisplayName}
-                    </Text>
-                    <Text style={styles.locketTimeText} numberOfLines={1}>
-                      {formatRelativeTime(post.CreatedDate)}
-                    </Text>
-                  </View>
-
-                  {post.LocationName || post.Privacy === PrivacyLevel.Private || (post.IsPinned && post.IsOwner) ? (
-                    <View style={styles.locketSubLine}>
-                      {post.IsPinned && post.IsOwner ? (
-                        <Pin color={colors.primary} size={10} strokeWidth={2.5} />
-                      ) : null}
-                      {post.Privacy === PrivacyLevel.Private ? (
-                        <Lock color={colors.textSecondary} size={10} />
-                      ) : null}
-                      {post.LocationName ? (
+            {/* Top Overlay: Left = Expense Pill (if any), Right = Owner Menu (···) */}
+            {showTopOverlay ? (
+              <View style={styles.locketTopOverlay} pointerEvents="box-none">
+                {showExpensePill ? (
+                  <View style={[styles.locketPhotoExpensePill, webGlassStyle]}>
+                    <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={13} />
+                    <Text style={styles.locketExpenseText} numberOfLines={1}>
+                      {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
+                      {hasPositiveAmount ? (
                         <>
-                          <MapPin color={colors.primary} size={10} />
-                          <Text style={styles.locketLocationText} numberOfLines={1}>
-                            {post.LocationName}
+                          {' · '}
+                          <Text style={[styles.expenseAmountText, tabularNums]}>
+                            {formatCurrency(post.Amount!, post.Currency)}
                           </Text>
                         </>
-                      ) : post.Privacy === PrivacyLevel.Private ? (
-                        <Text style={styles.locketLocationText}>Riêng tư</Text>
                       ) : null}
-                    </View>
-                  ) : null}
-                </View>
+                    </Text>
+                  </View>
+                ) : (
+                  <View />
+                )}
+
+                {post.IsOwner && onOwnerMenuPress ? (
+                  <TouchableOpacity
+                    style={[styles.locketOwnerBtn, webGlassStyle]}
+                    onPress={() => {
+                      haptics.light();
+                      onOwnerMenuPress(post);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tùy chọn bài Snap"
+                    hitSlop={touchTarget.hitSlopSm}
+                  >
+                    <MoreHorizontal color={colors.text} size={19} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
+            ) : null}
 
-              {post.IsOwner && onOwnerMenuPress ? (
-                <TouchableOpacity
-                  style={[styles.locketOwnerBtn, webGlassStyle]}
-                  onPress={() => {
-                    haptics.light();
-                    onOwnerMenuPress(post);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tùy chọn bài Snap"
-                  hitSlop={touchTarget.hitSlopSm}
-                >
-                  <MoreHorizontal color={colors.text} size={19} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
-            {/* Sibling Bottom Overlay: Centered Caption Pill & Translucent Direct Reply Bar */}
-            <View style={styles.locketBottomOverlay} pointerEvents="box-none">
-              {post.Content ? (
+            {/* Bottom Overlay: ONLY Centered Caption Pill — photo stays completely clean */}
+            {post.Content ? (
+              <View style={styles.locketBottomOverlay} pointerEvents="box-none">
                 <TouchableOpacity
                   activeOpacity={0.9}
                   onPress={() => setIsCaptionExpanded((v) => !v)}
@@ -481,143 +554,192 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                     {post.Content}
                   </Text>
                 </TouchableOpacity>
-              ) : null}
+              </View>
+            ) : null}
+          </View>
 
-              {!post.IsOwner && onQuickReply ? (
-                <View style={[styles.locketReplyBar, webGlassStyle]}>
-                  <TextInput
-                    ref={replyInputRef}
-                    value={replyText}
-                    onChangeText={setReplyText}
-                    onFocus={() => {
-                      isReplyFocusedRef.current = true;
-                      onReplyFocusChange?.(true);
-                    }}
-                    onBlur={() => {
-                      isReplyFocusedRef.current = false;
-                      onReplyFocusChange?.(false);
-                    }}
-                    placeholder={`Gửi tin nhắn cho ${authorDisplayName}...`}
-                    placeholderTextColor="rgba(248, 250, 252, 0.78)"
-                    style={styles.locketReplyInput}
-                    returnKeyType="send"
-                    onSubmitEditing={handleSendQuickReply}
-                  />
+          {/* Centered Author + Time Meta Row directly below photo (Locket style) */}
+          <View style={styles.locketMetaBlock}>
+            <View style={styles.locketMetaPrimaryRow}>
+              {authorAvatar ? (
+                <Image
+                  source={{ uri: authorAvatar }}
+                  style={styles.locketMetaAvatar}
+                  cachePolicy="memory-disk"
+                />
+              ) : (
+                <View style={[styles.locketMetaAvatar, styles.avatarPlaceholder]}>
+                  <Text style={styles.locketMetaAvatarInitial}>
+                    {authorDisplayName[0]?.toUpperCase() || 'S'}
+                  </Text>
+                </View>
+              )}
+
+              <Text style={styles.locketMetaAuthorName} numberOfLines={1}>
+                {post.IsOwner ? 'Bạn' : authorDisplayName}
+              </Text>
+              <Text style={styles.locketMetaTimeText} numberOfLines={1}>
+                {formatRelativeTime(post.CreatedDate)}
+              </Text>
+            </View>
+
+            {hasSubMeta ? (
+              <View style={styles.locketMetaSubRow}>
+                {post.IsPinned && post.IsOwner ? (
+                  <Pin color={colors.primary} size={11} strokeWidth={2.4} />
+                ) : null}
+                {post.Privacy === PrivacyLevel.Private ? (
+                  <Lock color={colors.textSecondary} size={11} />
+                ) : null}
+                {post.LocationName ? (
+                  <>
+                    <MapPin color={colors.primary} size={11} />
+                    <Text style={styles.locketMetaLocationText} numberOfLines={1}>
+                      {post.LocationName}
+                    </Text>
+                  </>
+                ) : post.Privacy === PrivacyLevel.Private ? (
+                  <Text style={styles.locketMetaLocationText}>Chỉ mình tôi</Text>
+                ) : post.IsPinned && post.IsOwner ? (
+                  <Text style={styles.locketMetaLocationText}>Đã ghim</Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+
+          {/* Bottom Dock: Owner -> Activity Pill | Friend -> Full-Width Unified Reply & Quick-React Pill */}
+          <View style={[styles.locketBottomDock, { width: fullWidth }]}>
+          {post.IsOwner ? (
+            <TouchableOpacity
+              style={[
+                styles.locketActivityPill,
+                post.LikeCount > 0 && styles.locketActivityPillActive,
+              ]}
+              onPress={() => {
+                if (post.LikeCount <= 0) return;
+                haptics.light();
+                onReactionPress?.(post.Id);
+              }}
+              activeOpacity={post.LikeCount > 0 ? 0.72 : 1}
+              disabled={post.LikeCount === 0}
+              accessibilityRole="button"
+              accessibilityLabel={
+                post.LikeCount > 0
+                  ? `Xem ${post.LikeCount} hoạt động cảm xúc`
+                  : 'Chưa có hoạt động nào'
+              }
+            >
+              {post.LikeCount > 0 ? (
+                <>
+                  {displayReactions.length > 0 ? (
+                    <View style={styles.reactionStack}>
+                      {displayReactions.map((emoji, idx) => (
+                        <View
+                          key={`${emoji}-${idx}`}
+                          style={[
+                            styles.reactionBadge,
+                            { zIndex: 10 - idx, marginLeft: idx > 0 ? -6 : 0 },
+                          ]}
+                        >
+                          <Text style={styles.reactionBadgeText}>{emoji}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  <Text style={[styles.locketActivityText, styles.locketActivityTextActive, tabularNums]}>
+                    {post.LikeCount} hoạt động
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Sparkles color={colors.textSecondary} size={16} strokeWidth={2} />
+                  <Text style={styles.locketActivityText}>Chưa có hoạt động nào!</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <>
+              <ReactionPickerBar
+                visible={showReactions}
+                hoveredIndex={hoveredIndex}
+                postReaction={post.UserReaction}
+                onSelectEmoji={handleSelectReaction}
+                onClose={closeBar}
+                align="center"
+                onLayoutBar={(layout) => {
+                  barLayout.current = layout;
+                }}
+              />
+
+              <View style={styles.locketUnifiedPill}>
+                <TouchableOpacity
+                  style={styles.locketReplyTrigger}
+                  onPress={() => {
+                    if (isBarOpen.current) closeBar();
+                    haptics.light();
+                    onOpenQuickReply?.(post);
+                  }}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Gửi tin nhắn cho ${authorDisplayName}`}
+                >
+                  <Text style={styles.locketReplyPlaceholder} numberOfLines={1}>
+                    Gửi tin nhắn...
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={styles.locketQuickEmojiGroup}>
+                  {quickEmojiSlots.map((item, idx) => {
+                    const isSelected = post.UserReaction === item.type;
+                    return (
+                      <TouchableOpacity
+                        key={item.type}
+                        style={[
+                          styles.locketQuickEmojiBtn,
+                          isSelected && styles.locketQuickEmojiBtnActive,
+                        ]}
+                        onPress={() => handleQuickEmojiPress(item.type, idx)}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          isSelected ? `Gỡ biểu cảm ${item.label}` : `Thả biểu cảm ${item.label}`
+                        }
+                      >
+                        <Animated.View
+                          style={{ transform: [{ scale: quickEmojiScales[idx] }] }}
+                        >
+                          <Text style={styles.locketQuickEmojiText}>{item.emoji}</Text>
+                        </Animated.View>
+                      </TouchableOpacity>
+                    );
+                  })}
+
                   <TouchableOpacity
-                    onPress={handleSendQuickReply}
-                    disabled={!replyText.trim() || isSendingReply}
                     style={[
-                      styles.locketReplySendBtn,
-                      (!replyText.trim() || isSendingReply) && styles.locketReplySendDisabled,
+                      styles.locketMoreEmojiBtn,
+                      showReactions && styles.locketMoreEmojiBtnActive,
                     ]}
+                    onPress={() => {
+                      if (isBarOpen.current) {
+                        closeBar();
+                      } else {
+                        openBar();
+                      }
+                    }}
+                    activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel={`Gửi tin nhắn cho ${authorDisplayName}`}
-                    hitSlop={touchTarget.hitSlopSm}
+                    accessibilityLabel="Chọn thêm biểu cảm khác"
                   >
-                    <Send
-                      color={replyText.trim() ? colors.onPrimary : 'rgba(248, 250, 252, 0.7)'}
-                      size={15}
-                      strokeWidth={2.3}
+                    <SmilePlus
+                      color={showReactions ? colors.primary : colors.text}
+                      size={22}
+                      strokeWidth={2}
                     />
                   </TouchableOpacity>
                 </View>
-              ) : null}
-            </View>
-          </View>
-
-          {/* Compact Reaction Footer outside photo (overflow: visible so ReactionPickerBar never clips) */}
-          <View style={styles.locketFooter}>
-            <ReactionPickerBar
-              visible={showReactions}
-              hoveredIndex={hoveredIndex}
-              postReaction={post.UserReaction}
-              onSelectEmoji={handleSelectReaction}
-              onClose={closeBar}
-              onLayoutBar={(layout) => {
-                barLayout.current = layout;
-              }}
-            />
-
-            <View style={styles.footerLeft}>
-              <View
-                style={styles.locketReactBtn}
-                accessibilityRole="button"
-                accessibilityLabel={currentEmoji ? `Đã thả ${currentEmoji.label}` : 'Thả biểu cảm'}
-                accessibilityHint="Nhấn giữ để chọn 6 biểu cảm"
-                onStartShouldSetResponder={() => true}
-                onMoveShouldSetResponder={() => true}
-                onResponderTerminationRequest={() => !isHolding.current && !isBarOpen.current}
-                onResponderGrant={handleTouchStart}
-                onResponderMove={handleTouchMove}
-                onResponderRelease={handleTouchEnd}
-                onResponderTerminate={handleTouchCancel}
-              >
-                <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-                  {currentEmoji ? (
-                    <View style={styles.activeEmojiBadge}>
-                      <Text style={styles.activeEmojiText}>{currentEmoji.emoji}</Text>
-                    </View>
-                  ) : (
-                    <Heart color={colors.text} size={22} strokeWidth={2} />
-                  )}
-                </Animated.View>
               </View>
-
-              <TouchableOpacity
-                style={styles.reactionCountContainer}
-                onPress={() => {
-                  haptics.light();
-                  onReactionPress?.(post.Id);
-                }}
-                activeOpacity={post.LikeCount > 0 ? 0.6 : 1}
-                disabled={post.LikeCount === 0}
-                hitSlop={touchTarget.hitSlopSm}
-                accessibilityRole="button"
-                accessibilityLabel={`Xem ${post.LikeCount} lượt biểu cảm`}
-              >
-                {displayReactions.length > 0 && post.LikeCount > 0 ? (
-                  <View style={styles.reactionStack}>
-                    {displayReactions.map((emoji, idx) => (
-                      <View
-                        key={`${emoji}-${idx}`}
-                        style={[
-                          styles.reactionBadge,
-                          { zIndex: 10 - idx, marginLeft: idx > 0 ? -6 : 0 },
-                        ]}
-                      >
-                        <Text style={styles.reactionBadgeText}>{emoji}</Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-                <Text
-                  style={[
-                    styles.actionCount,
-                    tabularNums,
-                    post.UserReaction ? styles.actionCountActive : null,
-                  ]}
-                >
-                  {post.LikeCount > 0 ? post.LikeCount : 'Thả cảm xúc'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {showExpensePill ? (
-              <View style={styles.locketFooterExpensePill}>
-                <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={13} />
-                <Text style={styles.locketExpenseText} numberOfLines={1}>
-                  {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                  {canRevealAmount && post.Amount !== undefined && post.Amount > 0 ? (
-                    <>
-                      {' · '}
-                      <Text style={[styles.expenseAmountText, tabularNums]}>
-                        {formatCurrency(post.Amount, post.Currency)}
-                      </Text>
-                    </>
-                  ) : null}
-                </Text>
-              </View>
-            ) : null}
+            </>
+          )}
           </View>
         </View>
       </View>
@@ -698,12 +820,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
         </View>
       </View>
 
-      {/* Snap Photo with Double-Tap Quick Heart */}
+      {/* Snap Photo with Double-Tap Quick Heart (friends only) */}
       <View style={styles.imageOuter}>
         <Pressable
           onPress={handlePhotoPress}
           style={styles.imageContainer}
-          accessibilityHint="Chạm hai lần để thả tim nhanh"
+          accessibilityHint={
+            post.IsOwner ? 'Chạm để xem toàn màn hình' : 'Chạm hai lần để thả tim nhanh'
+          }
         >
           {mediaUrl ? (
             <Image
@@ -720,24 +844,29 @@ const PostCardComponent: React.FC<PostCardProps> = ({
             </View>
           )}
 
-          {/* Double-Tap Floating Heart Feedback */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.floatingHeart,
-              {
-                opacity: heartOpacity,
-                transform: [{ scale: heartScale }, { translateY: heartTranslateY }],
-              },
-            ]}
-          >
-            <Heart
-              color={colors.secondary}
-              fill={colors.secondary}
-              size={84}
-              strokeWidth={1.5}
-            />
-          </Animated.View>
+          {/* Double-Tap Floating Heart Feedback & Emoji Burst */}
+          {!post.IsOwner ? (
+            <>
+              <EmojiBurstOverlay burst={emojiBurst} />
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.floatingHeart,
+                  {
+                    opacity: heartOpacity,
+                    transform: [{ scale: heartScale }, { translateY: heartTranslateY }],
+                  },
+                ]}
+              >
+                <Heart
+                  color={colors.secondary}
+                  fill={colors.secondary}
+                  size={84}
+                  strokeWidth={1.5}
+                />
+              </Animated.View>
+            </>
+          ) : null}
 
           {/* Expense Pill Overlay */}
           {showExpensePill ? (
@@ -745,11 +874,11 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={14} />
               <Text style={styles.expenseBadgeText} numberOfLines={1}>
                 {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                {canRevealAmount && post.Amount !== undefined ? (
+                {hasPositiveAmount ? (
                   <>
                     {' · '}
                     <Text style={[styles.expenseAmountText, tabularNums]}>
-                      {formatCurrency(post.Amount, post.Currency)}
+                      {formatCurrency(post.Amount!, post.Currency)}
                     </Text>
                   </>
                 ) : null}
@@ -775,83 +904,116 @@ const PostCardComponent: React.FC<PostCardProps> = ({
         </TouchableOpacity>
       ) : null}
 
-      {/* Actions Row */}
+      {/* Actions Row (Strict Locket Privacy: Owner sees Activity Pill; Friend only sees own react button) */}
       <View style={styles.footer}>
-        <ReactionPickerBar
-          visible={showReactions}
-          hoveredIndex={hoveredIndex}
-          postReaction={post.UserReaction}
-          onSelectEmoji={handleSelectReaction}
-          onClose={closeBar}
-          onLayoutBar={(layout) => {
-            barLayout.current = layout;
-          }}
-        />
+        {!post.IsOwner ? (
+          <ReactionPickerBar
+            visible={showReactions}
+            hoveredIndex={hoveredIndex}
+            postReaction={post.UserReaction}
+            onSelectEmoji={handleSelectReaction}
+            onClose={closeBar}
+            onLayoutBar={(layout) => {
+              barLayout.current = layout;
+            }}
+          />
+        ) : null}
 
         <View style={styles.footerLeft}>
-          {/* Reaction Button: keep responder while holding or dragging across picker bar */}
-          <View
-            style={styles.actionBtn}
-            accessibilityRole="button"
-            accessibilityLabel={currentEmoji ? `Đã thả ${currentEmoji.label}` : 'Thả biểu cảm'}
-            accessibilityHint="Nhấn giữ để chọn 6 biểu cảm"
-            onStartShouldSetResponder={() => true}
-            onMoveShouldSetResponder={() => true}
-            onResponderTerminationRequest={() => !isHolding.current && !isBarOpen.current}
-            onResponderGrant={handleTouchStart}
-            onResponderMove={handleTouchMove}
-            onResponderRelease={handleTouchEnd}
-            onResponderTerminate={handleTouchCancel}
-          >
-            <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-              {currentEmoji ? (
-                <View style={styles.activeEmojiBadge}>
-                  <Text style={styles.activeEmojiText}>{currentEmoji.emoji}</Text>
-                </View>
-              ) : (
-                <Heart color={colors.text} size={22} strokeWidth={2} />
-              )}
-            </Animated.View>
-          </View>
-
-          {/* Overlapping Reaction Summary */}
-          <TouchableOpacity
-            style={styles.reactionCountContainer}
-            onPress={() => {
-              haptics.light();
-              onReactionPress?.(post.Id);
-            }}
-            activeOpacity={post.LikeCount > 0 ? 0.6 : 1}
-            disabled={post.LikeCount === 0}
-            hitSlop={touchTarget.hitSlopSm}
-            accessibilityRole="button"
-            accessibilityLabel={`Xem ${post.LikeCount} lượt biểu cảm`}
-          >
-            {displayReactions.length > 0 && post.LikeCount > 0 ? (
-              <View style={styles.reactionStack}>
-                {displayReactions.map((emoji, idx) => (
-                  <View
-                    key={`${emoji}-${idx}`}
+          {post.IsOwner ? (
+            <TouchableOpacity
+              style={[
+                styles.classicActivityPill,
+                post.LikeCount > 0 && styles.locketActivityPillActive,
+              ]}
+              onPress={() => {
+                if (post.LikeCount <= 0) return;
+                haptics.light();
+                onReactionPress?.(post.Id);
+              }}
+              activeOpacity={post.LikeCount > 0 ? 0.7 : 1}
+              disabled={post.LikeCount === 0}
+              hitSlop={touchTarget.hitSlopSm}
+              accessibilityRole="button"
+              accessibilityLabel={
+                post.LikeCount > 0
+                  ? `Xem ${post.LikeCount} hoạt động cảm xúc`
+                  : 'Chưa có hoạt động nào'
+              }
+            >
+              {post.LikeCount > 0 ? (
+                <>
+                  {displayReactions.length > 0 ? (
+                    <View style={styles.reactionStack}>
+                      {displayReactions.map((emoji, idx) => (
+                        <View
+                          key={`${emoji}-${idx}`}
+                          style={[
+                            styles.reactionBadge,
+                            { zIndex: 10 - idx, marginLeft: idx > 0 ? -6 : 0 },
+                          ]}
+                        >
+                          <Text style={styles.reactionBadgeText}>{emoji}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+                  <Text
                     style={[
-                      styles.reactionBadge,
-                      { zIndex: 10 - idx, marginLeft: idx > 0 ? -6 : 0 },
+                      styles.locketActivityText,
+                      styles.locketActivityTextActive,
+                      tabularNums,
                     ]}
                   >
-                    <Text style={styles.reactionBadgeText}>{emoji}</Text>
-                  </View>
-                ))}
+                    {post.LikeCount} hoạt động
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Sparkles color={colors.textSecondary} size={15} strokeWidth={2} />
+                  <Text style={styles.locketActivityText}>Chưa có hoạt động nào!</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <>
+              {/* Reaction Button: keep responder while holding or dragging across picker bar */}
+              <View
+                style={styles.actionBtn}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  currentEmoji ? `Đã thả ${currentEmoji.label}` : 'Thả biểu cảm'
+                }
+                accessibilityHint="Nhấn giữ để chọn 6 biểu cảm"
+                onStartShouldSetResponder={() => true}
+                onMoveShouldSetResponder={() => true}
+                onResponderTerminationRequest={() => !isHolding.current && !isBarOpen.current}
+                onResponderGrant={handleTouchStart}
+                onResponderMove={handleTouchMove}
+                onResponderRelease={handleTouchEnd}
+                onResponderTerminate={handleTouchCancel}
+              >
+                <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
+                  {currentEmoji ? (
+                    <View style={styles.activeEmojiBadge}>
+                      <Text style={styles.activeEmojiText}>{currentEmoji.emoji}</Text>
+                    </View>
+                  ) : (
+                    <Heart color={colors.text} size={22} strokeWidth={2} />
+                  )}
+                </Animated.View>
               </View>
-            ) : null}
-            <Text
-              style={[
-                styles.actionCount,
-                tabularNums,
-                post.UserReaction ? styles.actionCountActive : null,
-              ]}
-            >
-              {post.LikeCount}
-            </Text>
-          </TouchableOpacity>
+
+              <Text
+                style={[
+                  styles.actionCount,
+                  post.UserReaction ? styles.actionCountActive : null,
+                ]}
+              >
+                {currentEmoji ? currentEmoji.label : 'Thả cảm xúc'}
+              </Text>
+            </>
+          )}
 
           {/* Comments Button (only rendered when wired to an active handler — no dead control) */}
           {onCommentPress ? (
@@ -1216,20 +1378,21 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: 10,
     overflow: 'visible',
     zIndex: 1,
   },
-  locketColumn: {
+  locketStack: {
     alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'visible',
   },
   locketPhotoFrame: {
-    borderRadius: 32,
+    borderRadius: 38,
     overflow: 'hidden',
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
     position: 'relative',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -1247,88 +1410,17 @@ const styles = StyleSheet.create({
     left: 14,
     right: 14,
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
-  locketAuthorPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    maxWidth: '82%',
-    backgroundColor: 'rgba(12, 12, 15, 0.48)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    borderRadius: radii.pill,
-    paddingVertical: 5,
-    paddingLeft: 6,
-    paddingRight: 12,
-  },
-  locketAvatar: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-  },
-  locketAvatarInitial: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  locketAuthorTextWrap: {
-    flexShrink: 1,
-  },
-  locketAuthorLine: {
+  locketPhotoExpensePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  locketAuthorName: {
-    color: colors.text,
-    fontSize: 13.5,
-    fontWeight: '800',
+    maxWidth: '78%',
     flexShrink: 1,
-  },
-  locketTimeText: {
-    color: 'rgba(248, 250, 252, 0.78)',
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  locketSubLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 1,
-  },
-  locketLocationText: {
-    color: 'rgba(248, 250, 252, 0.82)',
-    fontSize: 11,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  locketOwnerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(12, 12, 15, 0.48)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  locketBottomOverlay: {
-    position: 'absolute',
-    bottom: 14,
-    left: 14,
-    right: 14,
-    gap: 8,
-  },
-  locketFooterExpensePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    maxWidth: '58%',
-    flexShrink: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.photoPill,
     borderWidth: 1,
     borderColor: colors.photoPillBorder,
     borderRadius: radii.pill,
@@ -1341,10 +1433,27 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
   },
+  locketOwnerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(12, 12, 15, 0.52)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locketBottomOverlay: {
+    position: 'absolute',
+    bottom: 14,
+    left: 14,
+    right: 14,
+    alignItems: 'center',
+  },
   locketCaptionPill: {
     alignSelf: 'center',
     maxWidth: '94%',
-    backgroundColor: 'rgba(12, 12, 15, 0.52)',
+    backgroundColor: 'rgba(12, 12, 15, 0.56)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
     borderRadius: 18,
@@ -1358,56 +1467,154 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  locketReplyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(12, 12, 15, 0.48)',
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    paddingLeft: 16,
-    paddingRight: 6,
-    height: 46,
-  },
-  locketReplyInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 13.5,
-    fontWeight: '500',
-    paddingVertical: 8,
-  },
-  locketReplySendBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.primary,
+  locketMetaBlock: {
+    marginTop: 14,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  locketReplySendDisabled: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-  },
-  locketFooter: {
-    position: 'relative',
     width: '100%',
-    height: 54,
+    paddingHorizontal: 8,
+  },
+  locketMetaPrimaryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-    marginTop: 6,
+    justifyContent: 'center',
+    gap: 8,
+    maxWidth: '100%',
+  },
+  locketMetaAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  locketMetaAvatarInitial: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  locketMetaAuthorName: {
+    color: colors.text,
+    fontSize: 15.5,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  locketMetaTimeText: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  locketMetaSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    marginTop: 4,
+    maxWidth: '92%',
+  },
+  locketMetaLocationText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  locketBottomDock: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 54,
+    marginTop: 24,
     overflow: 'visible',
     zIndex: 100,
   },
-  locketReactBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  locketActivityPill: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 6,
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 24,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  classicActivityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginVertical: 2,
+  },
+  locketActivityPillActive: {
+    borderColor: colors.photoPillBorder,
+    backgroundColor: colors.surfaceLight,
+  },
+  locketActivityText: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  locketActivityTextActive: {
+    color: colors.text,
+  },
+  locketUnifiedPill: {
+    width: '100%',
+    height: 54,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 18,
+    paddingRight: 6,
+  },
+  locketReplyTrigger: {
+    flex: 1,
+    height: '100%',
+    justifyContent: 'center',
+    paddingRight: 4,
+  },
+  locketReplyPlaceholder: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  locketQuickEmojiGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  locketQuickEmojiBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  locketQuickEmojiBtnActive: {
+    backgroundColor: colors.primaryTint,
+    borderColor: colors.primary,
+  },
+  locketQuickEmojiText: {
+    fontSize: 22,
+    lineHeight: 27,
+  },
+  locketMoreEmojiBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  locketMoreEmojiBtnActive: {
+    backgroundColor: colors.primaryTint,
   },
 });

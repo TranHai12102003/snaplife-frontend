@@ -13,7 +13,6 @@ import {
   Alert,
   Platform,
   Keyboard,
-  KeyboardAvoidingView,
   LayoutChangeEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,6 +35,7 @@ import {
   Check,
 } from 'lucide-react-native';
 import { PostCard } from '../../components/feed/PostCard';
+import { QuickReplyModal } from '../../components/feed/QuickReplyModal';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
@@ -75,6 +75,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [selectedReactionPostId, setSelectedReactionPostId] = useState<number | null>(null);
+  const [replyingPost, setReplyingPost] = useState<PostDetailVModel | null>(null);
   const [ownerMenuPost, setOwnerMenuPost] = useState<PostDetailVModel | null>(null);
   const [editingPost, setEditingPost] = useState<PostDetailVModel | null>(null);
   const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
@@ -94,8 +95,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   postsRef.current = posts;
 
   const isFetchingRef = useRef(false);
-  const isReplyFocusedRef = useRef(false);
   const isKeyboardOpenRef = useRef(false);
+  const replyingPostRef = useRef(false);
+  replyingPostRef.current = replyingPost !== null;
   const lastFetchedAtRef = useRef<number>(0);
   const lastRefreshParamRef = useRef<number | undefined>(undefined);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -106,11 +108,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
       isKeyboardOpenRef.current = false;
-      isReplyFocusedRef.current = false;
-      // On Android, hiding the keyboard via system back/down button does not always blur TextInput
-      Keyboard.dismiss();
     });
-
     return () => {
       showSub.remove();
       hideSub.remove();
@@ -118,7 +116,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     };
   }, []);
 
-  // Live reaction count & top-emoji sync via SignalR (protects current user's own UserReaction)
+  // Live reaction sync via SignalR (Strict Locket privacy: only owner sees counts/top emojis)
   useEffect(() => {
     const unsubscribe = subscribeChatRealtimeEvents({
       onPostReactionUpdated: (payload) => {
@@ -126,12 +124,19 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
           prev.map((p) => {
             if (p.Id !== payload.PostId) return p;
             const isSelfActor = Boolean(user?.Id && payload.ActorId === user.Id);
+            if (p.IsOwner) {
+              return {
+                ...p,
+                LikeCount: payload.TotalReactions,
+                TopReactions: Array.isArray(payload.TopReactions)
+                  ? payload.TopReactions
+                  : p.TopReactions,
+              };
+            }
             return {
               ...p,
-              LikeCount: payload.TotalReactions,
-              TopReactions: Array.isArray(payload.TopReactions)
-                ? payload.TopReactions
-                : p.TopReactions,
+              LikeCount: 0,
+              TopReactions: [],
               UserReaction: isSelfActor
                 ? payload.IsReacted
                   ? payload.CurrentReaction ?? null
@@ -252,16 +257,15 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   );
 
   const handleViewportLayout = useCallback((e: LayoutChangeEvent) => {
-    // Freeze pageHeight while keyboard is open so snapToInterval never jumps posts
-    if (isReplyFocusedRef.current || isKeyboardOpenRef.current) return;
+    // Never shrink pageHeight when keyboard/reply modal opens on Android (prevents photo shrinking & FlatList snap drift)
+    if (isKeyboardOpenRef.current || replyingPostRef.current) return;
     const h = Math.round(e.nativeEvent.layout.height);
     if (h > 100) {
-      setPageHeight((prev) => (Math.abs(prev - h) > 2 ? h : prev));
+      setPageHeight((prev) => {
+        if (prev > 0 && h < prev - 100) return prev;
+        return Math.abs(prev - h) > 2 ? h : prev;
+      });
     }
-  }, []);
-
-  const handleReplyFocusChange = useCallback((focused: boolean) => {
-    isReplyFocusedRef.current = focused;
   }, []);
 
   const onRefresh = useCallback(() => {
@@ -277,45 +281,19 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   // Stable callback (uses postsRef) so React.memo(PostCard) does not re-render siblings
   const handleReact = useCallback(async (postId: number, reactionType: ReactionType) => {
     const snapshot = postsRef.current;
+    const target = snapshot.find((p) => p.Id === postId);
+    // Strict Locket rule: post owners cannot react to their own posts
+    if (!target || target.IsOwner) return;
 
     setPosts((prev) =>
       prev.map((p) => {
         if (p.Id !== postId) return p;
-
         const isUnreacting = p.UserReaction === reactionType;
-        const previousReaction = p.UserReaction;
-        const wasReacted = !!previousReaction;
-        const nextLikeCount = isUnreacting
-          ? Math.max(0, p.LikeCount - 1)
-          : wasReacted
-          ? p.LikeCount
-          : p.LikeCount + 1;
-
-        let updatedTopReactions = [...(p.TopReactions || [])];
-        if (nextLikeCount === 0) {
-          updatedTopReactions = [];
-        } else if (isUnreacting) {
-          // If only 1 reaction existed, clear; otherwise remove current user's removed type optimistically
-          updatedTopReactions = updatedTopReactions.filter((t) => t !== reactionType);
-        } else if (nextLikeCount === 1) {
-          // Only current user reacted -> strictly show only the newly chosen emoji
-          updatedTopReactions = [reactionType];
-        } else {
-          // Multiple users reacted: replace previous reaction optimistically until server responds
-          if (wasReacted && previousReaction) {
-            updatedTopReactions = updatedTopReactions.filter((t) => t !== previousReaction);
-          }
-          if (!updatedTopReactions.includes(reactionType)) {
-            updatedTopReactions = [reactionType, ...updatedTopReactions];
-          }
-          updatedTopReactions = updatedTopReactions.slice(0, Math.min(3, nextLikeCount));
-        }
-
         return {
           ...p,
           UserReaction: isUnreacting ? null : reactionType,
-          LikeCount: nextLikeCount,
-          TopReactions: updatedTopReactions,
+          LikeCount: 0,
+          TopReactions: [],
         };
       })
     );
@@ -329,15 +307,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
               ? {
                   ...p,
                   UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
-                  LikeCount: res.TotalReactions,
-                  TopReactions:
-                    Array.isArray(res.TopReactions)
-                      ? res.TopReactions
-                      : res.TotalReactions === 0
-                      ? []
-                      : res.TotalReactions === 1 && res.IsReacted && res.CurrentReaction
-                      ? [res.CurrentReaction]
-                      : p.TopReactions,
+                  LikeCount: 0,
+                  TopReactions: [],
                 }
               : p
           )
@@ -353,6 +324,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const handleReactionPress = useCallback((id: number) => {
     setSelectedReactionPostId(id);
+  }, []);
+
+  const handleOpenQuickReply = useCallback((targetPost: PostDetailVModel) => {
+    setReplyingPost(targetPost);
   }, []);
 
   const handleQuickReply = useCallback(
@@ -453,9 +428,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         viewportHeight={pageHeight || undefined}
         onReact={handleReact}
         onReactionPress={handleReactionPress}
-        onQuickReply={handleQuickReply}
+        onOpenQuickReply={handleOpenQuickReply}
         onReactionBarVisibilityChange={handleReactionBarVisibilityChange}
-        onReplyFocusChange={handleReplyFocusChange}
         onOwnerMenuPress={handleOwnerMenuPress}
         onPhotoPress={handlePhotoPress}
       />
@@ -464,9 +438,8 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       pageHeight,
       handleReact,
       handleReactionPress,
-      handleQuickReply,
+      handleOpenQuickReply,
       handleReactionBarVisibilityChange,
-      handleReplyFocusChange,
       handleOwnerMenuPress,
       handlePhotoPress,
     ]
@@ -613,70 +586,57 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       </View>
 
       {/* Single-Post Locket Viewport with Vertical Snap Paging */}
-      <KeyboardAvoidingView
-        style={styles.feedFlex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 4 : 0}
-      >
-        <View style={styles.feedViewport} onLayout={handleViewportLayout}>
-          {isLoading ? (
-            <LocketPostSkeleton />
-          ) : (
-            <FlatList
-              ref={flatListRef}
-              data={posts}
-              keyExtractor={keyExtractor}
-              renderItem={renderPostItem}
-              scrollEnabled={!isReactionBarOpen}
-              keyboardDismissMode="on-drag"
-              onScrollBeginDrag={() => {
-                if (isReplyFocusedRef.current || isKeyboardOpenRef.current) {
-                  isReplyFocusedRef.current = false;
-                  Keyboard.dismiss();
-                }
-              }}
-              pagingEnabled={pageHeight > 0}
-              snapToInterval={pageHeight > 0 ? pageHeight : undefined}
-              snapToAlignment="start"
-              decelerationRate="fast"
-              disableIntervalMomentum
-              showsVerticalScrollIndicator={false}
-              getItemLayout={
-                pageHeight > 0
-                  ? (_data, index) => ({
-                      length: pageHeight,
-                      offset: pageHeight * index,
-                      index,
-                    })
-                  : undefined
-              }
-              initialNumToRender={3}
-              maxToRenderPerBatch={3}
-              windowSize={5}
-              contentContainerStyle={posts.length === 0 ? styles.emptyListContent : undefined}
-              keyboardShouldPersistTaps="handled"
-              refreshControl={
-                <RefreshControl
-                  refreshing={isRefreshing}
-                  onRefresh={onRefresh}
-                  tintColor={colors.primary}
-                  colors={[colors.primary]}
-                />
-              }
-              onEndReached={handleLoadMore}
-              onEndReachedThreshold={0.4}
-              ListFooterComponent={
-                isLoadingMore ? (
-                  <View style={styles.loadMoreFooter}>
-                    <ActivityIndicator color={colors.primary} size="small" />
-                  </View>
-                ) : undefined
-              }
-              ListEmptyComponent={renderEmpty}
-            />
-          )}
-        </View>
-      </KeyboardAvoidingView>
+      <View style={styles.feedViewport} onLayout={handleViewportLayout}>
+        {isLoading ? (
+          <LocketPostSkeleton />
+        ) : (
+          <FlatList
+            ref={flatListRef}
+            data={posts}
+            keyExtractor={keyExtractor}
+            renderItem={renderPostItem}
+            scrollEnabled={!isReactionBarOpen}
+            pagingEnabled={pageHeight > 0}
+            snapToInterval={pageHeight > 0 ? pageHeight : undefined}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            disableIntervalMomentum
+            showsVerticalScrollIndicator={false}
+            getItemLayout={
+              pageHeight > 0
+                ? (_data, index) => ({
+                    length: pageHeight,
+                    offset: pageHeight * index,
+                    index,
+                  })
+                : undefined
+            }
+            initialNumToRender={3}
+            maxToRenderPerBatch={3}
+            windowSize={5}
+            contentContainerStyle={posts.length === 0 ? styles.emptyListContent : undefined}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.4}
+            ListFooterComponent={
+              isLoadingMore ? (
+                <View style={styles.loadMoreFooter}>
+                  <ActivityIndicator color={colors.primary} size="small" />
+                </View>
+              ) : undefined
+            }
+            ListEmptyComponent={renderEmpty}
+          />
+        )}
+      </View>
 
       {/* Filter Dropdown Modal (Locket-style) */}
       <Modal
@@ -767,6 +727,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         onClose={() => setSelectedReactionPostId(null)}
       />
 
+      <QuickReplyModal
+        visible={replyingPost !== null}
+        post={replyingPost}
+        onClose={() => setReplyingPost(null)}
+        onSubmit={handleQuickReply}
+      />
+
       <PhotoViewerModal
         visible={viewingPhotoPost !== null}
         post={viewingPhotoPost}
@@ -837,8 +804,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
 const styles = StyleSheet.create({
   locketHeaderOuter: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
     backgroundColor: colors.background,
   },
   locketHeader: {
@@ -881,9 +846,6 @@ const styles = StyleSheet.create({
   },
   centerFilterTextActive: {
     color: colors.primary,
-  },
-  feedFlex: {
-    flex: 1,
   },
   feedViewport: {
     flex: 1,

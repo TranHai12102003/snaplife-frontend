@@ -62,6 +62,7 @@ export const AppTabs = () => {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: [
           styles.tabBar,
           {
@@ -132,9 +133,10 @@ export const AppTabs = () => {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
+    backgroundColor: colors.background,
+    borderTopWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
     paddingTop: 6,
   },
   tabLabel: {
