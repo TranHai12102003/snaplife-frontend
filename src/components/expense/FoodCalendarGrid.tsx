@@ -71,7 +71,9 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
   }, [year, month, dayMap]);
 
   const activeDayCount = dayMap.size;
-  const selectedThumb = selectedDay?.ThumbnailUrl ? getFullMediaUrl(selectedDay.ThumbnailUrl) : null;
+  const selectedThumb = selectedDay?.ThumbnailUrl
+    ? getFullMediaUrl(selectedDay.ThumbnailUrl, 'thumb')
+    : null;
 
   return (
     <View style={styles.section}>
@@ -102,7 +104,9 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
               }
 
               const entry = cell.data;
-              const thumb = entry?.ThumbnailUrl ? getFullMediaUrl(entry.ThumbnailUrl) : null;
+              const thumb = entry?.ThumbnailUrl
+                ? getFullMediaUrl(entry.ThumbnailUrl, 'thumb')
+                : null;
               const hasExpense = Boolean(entry && entry.TotalAmount > 0);
 
               return (

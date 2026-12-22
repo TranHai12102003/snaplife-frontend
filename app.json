@@ -1,22 +1,30 @@
 {
   "expo": {
-    "name": "SnapLife-Mobile",
+    "name": "SnapLife",
     "slug": "SnapLife-Mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "backgroundColor": "#0A0A0D",
     "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.snaplife.app"
     },
     "android": {
+      "package": "com.snaplife.app",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0A0A0D",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -30,7 +38,20 @@
         {
           "cameraPermission": "Cho phép SnapLife sử dụng máy ảnh để chụp khoảnh khắc và món ăn cùng bạn bè."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép SnapLife truy cập thư viện ảnh để đăng khoảnh khắc, ảnh đại diện và gửi ảnh trò chuyện.",
+          "cameraPermission": "Cho phép SnapLife sử dụng máy ảnh để chụp ảnh trực tiếp."
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "4cfe8c5e-7763-44b3-ba58-a9fde8464c7d"
+      }
+    },
+    "owner": "snaplife.dev"
   }
 }

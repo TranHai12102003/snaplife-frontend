@@ -184,6 +184,17 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         });
         const incoming = res.Records || [];
 
+        // Warm up expo-image & Cloudinary CDN cache for the first 4 snaps in background
+        const prefetchUrls: string[] = [];
+        incoming.slice(0, 4).forEach((p) => {
+          const rawPhoto = p.Medias?.[0]?.FileUrl;
+          if (rawPhoto) prefetchUrls.push(getFullMediaUrl(rawPhoto, 'feed'));
+          if (p.Author?.AvatarUrl) prefetchUrls.push(getFullMediaUrl(p.Author.AvatarUrl, 'avatar'));
+        });
+        if (prefetchUrls.length > 0) {
+          Image.prefetch(prefetchUrls).catch(() => {});
+        }
+
         if (refresh || pageNumber === 1) {
           setPosts(incoming);
         } else {

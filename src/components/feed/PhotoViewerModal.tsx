@@ -71,8 +71,12 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
 
   if (!post) return null;
 
-  const mediaUrl = post.Medias?.[0]?.FileUrl ? getFullMediaUrl(post.Medias[0].FileUrl) : null;
-  const authorAvatar = post.Author?.AvatarUrl ? getFullMediaUrl(post.Author.AvatarUrl) : null;
+  const mediaUrl = post.Medias?.[0]?.FileUrl
+    ? getFullMediaUrl(post.Medias[0].FileUrl, 'full')
+    : null;
+  const authorAvatar = post.Author?.AvatarUrl
+    ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
+    : null;
   const authorName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
   const canRevealAmount = post.IsExpense && (post.ShowAmountToFriends || post.IsOwner);
 

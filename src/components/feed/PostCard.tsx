@@ -11,6 +11,7 @@ import {
   Platform,
   Easing,
   useWindowDimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { Image } from 'expo-image';
 import {
@@ -29,6 +30,7 @@ import {
 import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.types';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '../../theme';
 import { formatCurrency, formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
+import { getLocalPostPreview } from '../../utils/localMediaCache';
 import { ReactionPickerBar, ReactionBarLayout } from './ReactionPickerBar';
 import { EmojiBurstOverlay, EmojiBurstTrigger } from './EmojiBurstOverlay';
 import { REACTION_EMOJIS } from '../../constants/reactions';
@@ -107,10 +109,20 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     };
   }, [onReactionBarVisibilityChange]);
 
-  const mediaUrl = post.Medias?.[0]?.FileUrl ? getFullMediaUrl(post.Medias[0].FileUrl) : null;
-  const authorAvatar = post.Author?.AvatarUrl ? getFullMediaUrl(post.Author.AvatarUrl) : null;
+  const rawMediaUrl = post.Medias?.[0]?.FileUrl ?? null;
+  const mediaUrl = rawMediaUrl ? getFullMediaUrl(rawMediaUrl, 'feed') : null;
+  const localPreviewUri = getLocalPostPreview(post.Id, rawMediaUrl);
+  const authorAvatar = post.Author?.AvatarUrl
+    ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
+    : null;
   const authorDisplayName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
   const currentEmoji = REACTION_EMOJIS.find((r) => r.type === post.UserReaction);
+
+  const [isImageLoading, setIsImageLoading] = useState(Boolean(mediaUrl && !localPreviewUri));
+
+  useEffect(() => {
+    setIsImageLoading(Boolean(mediaUrl && !localPreviewUri));
+  }, [mediaUrl, localPreviewUri]);
 
   const triggerEmojiBurst = (type: ReactionType) => {
     const found = REACTION_EMOJIS.find((r) => r.type === type);
@@ -461,13 +473,24 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               }
             >
               {mediaUrl ? (
-                <Image
-                  source={{ uri: mediaUrl }}
-                  style={styles.image}
-                  contentFit="cover"
-                  transition={220}
-                  cachePolicy="memory-disk"
-                />
+                <>
+                  <Image
+                    source={{ uri: mediaUrl }}
+                    placeholder={localPreviewUri ? { uri: localPreviewUri } : undefined}
+                    placeholderContentFit="cover"
+                    style={styles.image}
+                    contentFit="cover"
+                    transition={localPreviewUri ? 0 : 180}
+                    cachePolicy="memory-disk"
+                    onLoad={() => setIsImageLoading(false)}
+                    onError={() => setIsImageLoading(false)}
+                  />
+                  {isImageLoading ? (
+                    <View style={styles.imageLoadingOverlay} pointerEvents="none">
+                      <ActivityIndicator color={colors.primary} size="small" />
+                    </View>
+                  ) : null}
+                </>
               ) : (
                 <View style={[styles.image, styles.noImage]}>
                   <ImageOff color={colors.textMuted} size={32} />
@@ -830,13 +853,24 @@ const PostCardComponent: React.FC<PostCardProps> = ({
           }
         >
           {mediaUrl ? (
-            <Image
-              source={{ uri: mediaUrl }}
-              style={styles.image}
-              contentFit="cover"
-              transition={220}
-              cachePolicy="memory-disk"
-            />
+            <>
+              <Image
+                source={{ uri: mediaUrl }}
+                placeholder={localPreviewUri ? { uri: localPreviewUri } : undefined}
+                placeholderContentFit="cover"
+                style={styles.image}
+                contentFit="cover"
+                transition={localPreviewUri ? 0 : 180}
+                cachePolicy="memory-disk"
+                onLoad={() => setIsImageLoading(false)}
+                onError={() => setIsImageLoading(false)}
+              />
+              {isImageLoading ? (
+                <View style={styles.imageLoadingOverlay} pointerEvents="none">
+                  <ActivityIndicator color={colors.primary} size="small" />
+                </View>
+              ) : null}
+            </>
           ) : (
             <View style={[styles.image, styles.noImage]}>
               <ImageOff color={colors.textMuted} size={28} />
@@ -1616,5 +1650,15 @@ const styles = StyleSheet.create({
   },
   locketMoreEmojiBtnActive: {
     backgroundColor: colors.primaryTint,
+  },
+  imageLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
