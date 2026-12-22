@@ -36,11 +36,13 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "dev": "node scripts/dev.mjs --anywhere",
-    "dev:clear": "node scripts/dev.mjs --anywhere --clear",
+    "dev": "node scripts/dev.mjs",
+    "dev:clear": "node scripts/dev.mjs --clear",
+    "dev:tunnel": "node scripts/dev.mjs --tunnel",
     "dev:lan": "node scripts/dev.mjs --with-backend",
+    "dev:anywhere": "node scripts/dev.mjs --anywhere",
     "start": "node scripts/dev.mjs",
-    "start:tunnel": "node scripts/dev.mjs --anywhere --no-backend",
+    "start:tunnel": "node scripts/dev.mjs --tunnel",
     "start:usb": "node scripts/dev.mjs --usb",
     "setup:firewall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-firewall.ps1",
     "android": "node scripts/dev.mjs --android",

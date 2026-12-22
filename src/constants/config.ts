@@ -62,7 +62,8 @@ if (__DEV__) {
 export const API_CONFIG = {
   BASE_URL: resolvedBaseUrl,
   API_PREFIX: '/api',
-  TIMEOUT_MS: 20000,
+  // 45s to tolerate Render Free Tier cold-start wake-up (~30-40s after 15m idle)
+  TIMEOUT_MS: 45000,
   TOKEN_KEY: 'snaplife_jwt_token',
   REFRESH_TOKEN_KEY: 'snaplife_refresh_token',
   USER_INFO_KEY: 'snaplife_user_info',
