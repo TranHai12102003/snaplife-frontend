@@ -16,10 +16,15 @@ type SessionRefreshedHandler = (
   user?: MeVModel | null
 ) => void | Promise<void>;
 
+type RefreshOutcome =
+  | { status: 'refreshed'; data: LoginResponse }
+  | { status: 'revoked' }
+  | { status: 'network_error' };
+
 let onUnauthorizedHandler: UnauthorizedHandler | null = null;
 let onSessionRefreshedHandler: SessionRefreshedHandler | null = null;
 let isHandlingUnauthorized = false;
-let activeRefreshPromise: Promise<LoginResponse | null> | null = null;
+let activeRefreshPromise: Promise<RefreshOutcome> | null = null;
 
 export const setUnauthorizedHandler = (handler: UnauthorizedHandler | null) => {
   onUnauthorizedHandler = handler;
@@ -71,16 +76,16 @@ const isAuthBypassUrl = (url?: string): boolean => {
   );
 };
 
-const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
+const performSingleFlightRefresh = async (): Promise<RefreshOutcome> => {
   if (activeRefreshPromise) {
     return activeRefreshPromise;
   }
 
-  activeRefreshPromise = (async () => {
+  activeRefreshPromise = (async (): Promise<RefreshOutcome> => {
     try {
       const storedRefreshToken = await readStorage(API_CONFIG.REFRESH_TOKEN_KEY);
       if (!storedRefreshToken) {
-        return null;
+        return { status: 'revoked' };
       }
 
       // Use raw axios instance to avoid re-entering apiClient interceptors
@@ -95,7 +100,7 @@ const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
 
       const data = res.data;
       if (!data?.IsSuccess || !data.Token) {
-        return null;
+        return { status: 'revoked' };
       }
 
       await writeStorage(API_CONFIG.TOKEN_KEY, data.Token);
@@ -110,9 +115,16 @@ const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
         await onSessionRefreshedHandler(data.Token, data.RefreshToken, data.User);
       }
 
-      return data;
-    } catch {
-      return null;
+      return { status: 'refreshed', data };
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const refreshStatus = err.response?.status;
+        if (refreshStatus === 400 || refreshStatus === 401 || refreshStatus === 403) {
+          return { status: 'revoked' };
+        }
+      }
+      // Transient network error, timeout, or 5xx (e.g., Render cold-start) -> preserve local session
+      return { status: 'network_error' };
     } finally {
       activeRefreshPromise = null;
     }
@@ -126,8 +138,8 @@ const performSingleFlightRefresh = async (): Promise<LoginResponse | null> => {
  * Reuses any in-flight refresh call so REST & SignalR never collide on refresh-token rotation.
  */
 export const refreshAccessToken = async (): Promise<string | null> => {
-  const refreshed = await performSingleFlightRefresh();
-  return refreshed?.Token ?? null;
+  const outcome = await performSingleFlightRefresh();
+  return outcome.status === 'refreshed' ? outcome.data.Token ?? null : null;
 };
 
 export const apiClient = axios.create({
@@ -194,10 +206,14 @@ apiClient.interceptors.response.use(
 
       if (!cannotRefresh) {
         originalConfig._retry = true;
-        const refreshed = await performSingleFlightRefresh();
-        if (refreshed?.Token) {
-          originalConfig.headers.set('Authorization', `Bearer ${refreshed.Token}`);
+        const outcome = await performSingleFlightRefresh();
+        if (outcome.status === 'refreshed' && outcome.data.Token) {
+          originalConfig.headers.set('Authorization', `Bearer ${outcome.data.Token}`);
           return apiClient(originalConfig);
+        }
+        if (outcome.status === 'network_error') {
+          // Do not log the user out on temporary connectivity loss or server wake-up
+          return Promise.reject(error);
         }
       }
 

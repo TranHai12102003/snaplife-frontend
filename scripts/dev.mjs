@@ -221,8 +221,21 @@ async function startBackendCloudflareTunnel(apiPort) {
   return { tunnel, url };
 }
 
-function setupAdbReverse(apiPort) {
-  const ports = [8081, apiPort];
+function isRemoteApiUrl(url) {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '::1';
+  } catch {
+    return false;
+  }
+}
+
+function setupAdbReverse(apiPort, includeApiPort = true) {
+  const ports = includeApiPort ? [8081, apiPort] : [8081];
   for (const port of ports) {
     try {
       execFileSync('adb', ['reverse', `tcp:${port}`, `tcp:${port}`], {
@@ -258,7 +271,7 @@ async function main() {
   const forwardedArgs = rawArgs.filter((arg) => !internalFlags.has(arg));
 
   if (isAnywhereMode && !forwardedArgs.includes('--tunnel')) {
-    forwardedArgs.push('--tunnel', 'ngrok');
+    forwardedArgs.push('--tunnel');
   }
 
   // Follow Expo's development env precedence (shell > .env.development.local > .env.development > .env)
@@ -270,6 +283,7 @@ async function main() {
 
   const env = { ...fileEnv, ...process.env };
   const apiPort = Number(env.EXPO_PUBLIC_API_PORT?.trim()) || 5000;
+  const hasRemoteApi = isRemoteApiUrl(env.EXPO_PUBLIC_API_URL);
   const detected = detectLanIp();
 
   let backendChild = null;
@@ -304,9 +318,15 @@ async function main() {
   console.log('\n[SnapLife Dev]');
 
   if (isAnywhereMode) {
-    console.log('  Mode      : Anywhere Zero-Config (Backend Tunnel + Expo Tunnel — chạy mọi Wi-Fi/4G)');
+    console.log(
+      hasRemoteApi
+        ? '  Mode      : Remote Backend + Expo Tunnel (chạy mọi Wi-Fi/4G)'
+        : '  Mode      : Anywhere Zero-Config (Backend Tunnel + Expo Tunnel — chạy mọi Wi-Fi/4G)'
+    );
     if (isDryRun) {
-      console.log(`  Backend   : Kiểm tra / tự bật SL.WebApi (port ${apiPort})`);
+      if (!hasRemoteApi) {
+        console.log(`  Backend   : Kiểm tra / tự bật SL.WebApi (port ${apiPort})`);
+      }
       console.log(
         `  API URL   : ${env.EXPO_PUBLIC_API_URL || '(Tự mở Cloudflare HTTPS Tunnel cho port ' + apiPort + ')'}`
       );
@@ -314,28 +334,38 @@ async function main() {
       process.exit(0);
     }
 
-    backendChild = await ensureBackendRunning(
-      apiPort,
-      isWithBackend && !isNoBackend,
-      showBackendLogs
-    );
-
-    if (!env.EXPO_PUBLIC_API_URL) {
-      const result = await startBackendCloudflareTunnel(apiPort);
-      backendTunnel = result.tunnel;
-      env.EXPO_PUBLIC_API_URL = result.url;
+    if (hasRemoteApi) {
+      console.log(`  API URL   : ${env.EXPO_PUBLIC_API_URL} (Remote Backend — bỏ qua local dotnet & cloudflared)`);
     } else {
-      console.log(`  API URL   : ${env.EXPO_PUBLIC_API_URL} (từ .env.development.local)`);
-    }
-  } else if (isUsbMode) {
-    console.log('  Mode      : USB (adb reverse + localhost)');
-    if (!isDryRun) {
       backendChild = await ensureBackendRunning(
         apiPort,
         isWithBackend && !isNoBackend,
         showBackendLogs
       );
-      setupAdbReverse(apiPort);
+
+      if (!env.EXPO_PUBLIC_API_URL) {
+        const result = await startBackendCloudflareTunnel(apiPort);
+        backendTunnel = result.tunnel;
+        env.EXPO_PUBLIC_API_URL = result.url;
+      } else {
+        console.log(`  API URL   : ${env.EXPO_PUBLIC_API_URL} (từ .env.development.local)`);
+      }
+    }
+  } else if (isUsbMode) {
+    console.log(
+      hasRemoteApi
+        ? '  Mode      : USB Metro (adb reverse 8081) + Remote Backend'
+        : '  Mode      : USB (adb reverse + localhost)'
+    );
+    if (!isDryRun) {
+      if (!hasRemoteApi) {
+        backendChild = await ensureBackendRunning(
+          apiPort,
+          isWithBackend && !isNoBackend,
+          showBackendLogs
+        );
+      }
+      setupAdbReverse(apiPort, !hasRemoteApi);
     }
     if (!env.EXPO_PUBLIC_API_URL) {
       env.EXPO_PUBLIC_API_URL = `http://127.0.0.1:${apiPort}`;
@@ -358,15 +388,23 @@ async function main() {
     }
 
     console.log(
-      `  Mode      : ${isExplicitExpoTunnel ? 'Expo Tunnel (Metro)' : 'LAN Wi-Fi (tự nhận IP mỗi lần đổi Wi-Fi)'}`
+      `  Mode      : ${
+        isExplicitExpoTunnel
+          ? hasRemoteApi
+            ? 'Expo Tunnel (Metro) + Remote Backend'
+            : 'Expo Tunnel (Metro)'
+          : hasRemoteApi
+            ? 'LAN Wi-Fi (Metro) + Remote Backend'
+            : 'LAN Wi-Fi (tự nhận IP mỗi lần đổi Wi-Fi)'
+      }`
     );
     if (detected) {
       console.log(`  Wi-Fi IP  : ${detected.address} (${detected.name})`);
-    } else {
+    } else if (!isExplicitExpoTunnel) {
       console.warn('  Wi-Fi IP  : Không tự nhận diện được IP LAN');
     }
 
-    if (!isDryRun) {
+    if (!isDryRun && !hasRemoteApi) {
       backendChild = await ensureBackendRunning(
         apiPort,
         isWithBackend && !isNoBackend,
@@ -374,11 +412,15 @@ async function main() {
       );
     }
 
-    const mobileApiDisplay =
-      env.EXPO_PUBLIC_API_URL || (hostIp ? `http://${hostIp}:${apiPort}` : `(auto port ${apiPort})`);
-    const webApiDisplay = env.EXPO_PUBLIC_API_URL || `http://localhost:${apiPort}`;
-    console.log(`  API Mobile: ${mobileApiDisplay}`);
-    console.log(`  API Web   : ${webApiDisplay}`);
+    if (hasRemoteApi) {
+      console.log(`  API URL   : ${env.EXPO_PUBLIC_API_URL} (Remote Backend — bỏ qua local dotnet & cloudflared)`);
+    } else {
+      const mobileApiDisplay =
+        env.EXPO_PUBLIC_API_URL || (hostIp ? `http://${hostIp}:${apiPort}` : `(auto port ${apiPort})`);
+      const webApiDisplay = env.EXPO_PUBLIC_API_URL || `http://localhost:${apiPort}`;
+      console.log(`  API Mobile: ${mobileApiDisplay}`);
+      console.log(`  API Web   : ${webApiDisplay}`);
+    }
   }
 
   console.log('  Expo      : Đang khởi động Metro...\n');

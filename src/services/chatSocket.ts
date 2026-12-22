@@ -116,6 +116,7 @@ function buildHubUrl(): string {
 function createConnection(): HubConnection {
   const hub = new HubConnectionBuilder()
     .withUrl(buildHubUrl(), {
+      timeout: API_CONFIG.TIMEOUT_MS,
       accessTokenFactory: async () => {
         const currentToken = useAuthStore.getState().token;
         if (!currentToken) return '';
