@@ -42,7 +42,8 @@ import { mediaApi } from '../../api/mediaApi';
 import { postApi } from '../../api/postApi';
 import { PrivacyLevel } from '../../types/post.types';
 import { useExpenseStore } from '../../stores/useExpenseStore';
-import { formatCurrency, formatNumericInput } from '../../utils/formatters';
+import { formatCurrency, formatNumericInput, getFullMediaUrl } from '../../utils/formatters';
+import { rememberLocalPostPreview } from '../../utils/localMediaCache';
 import { haptics } from '../../utils/haptics';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 
@@ -190,6 +191,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
       if (postRes.IsSuccess) {
         haptics.success();
+        const createdPostId = (postRes.Data as { PostId?: number } | undefined)?.PostId;
+        const remoteUrl = uploadRes.FileUrl || uploadRes.FilePath;
+        rememberLocalPostPreview(createdPostId, remoteUrl, imageUri);
+        if (remoteUrl) {
+          Image.prefetch(getFullMediaUrl(remoteUrl, 'feed')).catch(() => {});
+        }
         const publishedAsExpense = isExpense;
         resetDraft();
         navigation.navigate('FeedTab', {

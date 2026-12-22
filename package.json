@@ -47,7 +47,8 @@
     "setup:firewall": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-firewall.ps1",
     "android": "node scripts/dev.mjs --android",
     "ios": "node scripts/dev.mjs --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "build:apk": "npx eas-cli@latest build -p android --profile preview"
   },
   "private": true
 }

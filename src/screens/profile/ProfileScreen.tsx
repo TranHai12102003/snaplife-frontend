@@ -150,7 +150,7 @@ export const ProfileScreen: React.FC = () => {
   };
 
   const resolvedAvatar = profileDetail?.AvatarUrl || user?.AvatarUrl;
-  const avatarUrl = resolvedAvatar ? getFullMediaUrl(resolvedAvatar) : null;
+  const avatarUrl = resolvedAvatar ? getFullMediaUrl(resolvedAvatar, 'avatar') : null;
   const displayName =
     profileDetail?.FullName || user?.FullName || user?.UserName || 'Người dùng Snap';
   const displayBio = profileDetail?.Bio ?? user?.Bio;
@@ -327,7 +327,7 @@ export const ProfileScreen: React.FC = () => {
                   >
                     {row.map((item) => {
                       const img = item.Medias?.[0]?.FileUrl
-                        ? getFullMediaUrl(item.Medias[0].FileUrl)
+                        ? getFullMediaUrl(item.Medias[0].FileUrl, 'thumb')
                         : null;
                       return (
                         <TouchableOpacity
