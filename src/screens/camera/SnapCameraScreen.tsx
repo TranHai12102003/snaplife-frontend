@@ -19,10 +19,7 @@ import {
   X,
   Users,
   Lock,
-  Eye,
-  EyeOff,
   RotateCcw,
-  MapPin,
   Plus,
 } from 'lucide-react-native';
 import {
@@ -36,13 +33,14 @@ import {
 } from '../../theme';
 import { Button } from '../../components/common/Button';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
+import { LocationPickerInput } from '../../components/common/LocationPickerInput';
 import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
 import { SnapLiveCamera, CapturedSnapPhoto } from '../../components/camera/SnapLiveCamera';
 import { mediaApi } from '../../api/mediaApi';
 import { postApi } from '../../api/postApi';
 import { PrivacyLevel } from '../../types/post.types';
 import { useExpenseStore } from '../../stores/useExpenseStore';
-import { formatCurrency, formatNumericInput, getFullMediaUrl } from '../../utils/formatters';
+import { formatNumericInput, getFullMediaUrl } from '../../utils/formatters';
 import { rememberLocalPostPreview } from '../../utils/localMediaCache';
 import { haptics } from '../../utils/haptics';
 import { AppTabsParamList } from '../../navigation/AppTabs';
@@ -62,9 +60,10 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   const [imageMimeType, setImageMimeType] = useState<string>('image/jpeg');
   const [caption, setCaption] = useState('');
   const [locationName, setLocationName] = useState('');
+  const [latitude, setLatitude] = useState<number | undefined>(undefined);
+  const [longitude, setLongitude] = useState<number | undefined>(undefined);
   const [privacy, setPrivacy] = useState<PrivacyLevel>(PrivacyLevel.Friends);
   const [isExpense, setIsExpense] = useState(false);
-  const [showAmountToFriends, setShowAmountToFriends] = useState(true);
   const [foodName, setFoodName] = useState('');
   const [amountRaw, setAmountRaw] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
@@ -85,9 +84,6 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   }, [categories, selectedCategoryId]);
 
   const parsedAmount = amountRaw ? parseInt(amountRaw, 10) : 0;
-  const selectedCategory = Array.isArray(categories)
-    ? categories.find((c) => c.Id === selectedCategoryId)
-    : undefined;
 
   const handleAmountChange = (text: string) => {
     const digitsOnly = text.replace(/[^0-9]/g, '');
@@ -132,6 +128,8 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     setImageMimeType('image/jpeg');
     setCaption('');
     setLocationName('');
+    setLatitude(undefined);
+    setLongitude(undefined);
     setIsExpense(false);
     setFoodName('');
     setAmountRaw('');
@@ -175,18 +173,23 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       const fileId = uploadRes.FileId;
 
       const finalAmount = isExpense && parsedAmount > 0 ? parsedAmount : undefined;
+      const trimmedLocation = locationName.trim() || undefined;
+      const finalLat = trimmedLocation ? latitude : undefined;
+      const finalLng = trimmedLocation ? longitude : undefined;
 
       const postRes = await postApi.createPost({
         MediaFileIds: [fileId],
         Content: caption.trim() || undefined,
-        LocationName: locationName.trim() || undefined,
+        LocationName: trimmedLocation,
+        Latitude: finalLat,
+        Longitude: finalLng,
         Privacy: privacy,
         IsExpense: isExpense,
         Amount: finalAmount,
         Currency: 'VND',
         FoodName: isExpense ? foodName.trim() || undefined : undefined,
         ExpenseCategoryId: isExpense ? selectedCategoryId || undefined : undefined,
-        ShowAmountToFriends: privacy === PrivacyLevel.Private ? false : showAmountToFriends,
+        ShowAmountToFriends: false,
       });
 
       if (postRes.IsSuccess) {
@@ -197,11 +200,9 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
         if (remoteUrl) {
           Image.prefetch(getFullMediaUrl(remoteUrl, 'feed')).catch(() => {});
         }
-        const publishedAsExpense = isExpense;
         resetDraft();
         navigation.navigate('FeedTab', {
           refreshTimestamp: Date.now(),
-          isExpense: publishedAsExpense,
         });
       } else {
         Alert.alert('Lỗi', postRes.Message || 'Không thể đăng Snap.');
@@ -257,27 +258,9 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
             contentContainerStyle={commonStyles.scrollContent}
             keyboardShouldPersistTaps="handled"
           >
-            {/* Photo Box with Live Expense Pill Preview */}
+            {/* Clean Photo Preview Box */}
             <View style={styles.imagePreviewContainer}>
               <Image source={{ uri: imageUri }} style={styles.imagePreview} contentFit="cover" />
-
-              {/* Live Expense Preview Pill */}
-              {isExpense && (foodName.trim() || parsedAmount > 0 || selectedCategory) ? (
-                <View style={styles.liveExpensePill}>
-                  <CategoryIcon name={selectedCategory?.Name || foodName} size={14} />
-                  <Text style={styles.liveExpenseText} numberOfLines={1}>
-                    {foodName.trim() || selectedCategory?.Name || 'Chi tiêu'}
-                    {parsedAmount > 0 && (showAmountToFriends || privacy === PrivacyLevel.Private) ? (
-                      <>
-                        {' · '}
-                        <Text style={[styles.liveExpenseAmount, tabularNums]}>
-                          {formatCurrency(parsedAmount)}
-                        </Text>
-                      </>
-                    ) : null}
-                  </Text>
-                </View>
-              ) : null}
 
               {/* Quick Retake Button (returns to Live Snap Camera) */}
               <TouchableOpacity
@@ -355,16 +338,17 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
               {/* Location Input */}
               <Text style={styles.inputLabel}>Địa điểm / Quán ăn</Text>
-              <View style={styles.locationInputWrap}>
-                <MapPin color={colors.textSecondary} size={17} />
-                <TextInput
-                  placeholder="Ví dụ: Phở Thìn, Highlands Coffee..."
-                  placeholderTextColor={colors.textMuted}
-                  value={locationName}
-                  onChangeText={setLocationName}
-                  style={styles.locationInput}
-                />
-              </View>
+              <LocationPickerInput
+                locationName={locationName}
+                latitude={latitude}
+                longitude={longitude}
+                onChangeLocation={(next) => {
+                  setLocationName(next.locationName);
+                  setLatitude(next.latitude);
+                  setLongitude(next.longitude);
+                }}
+                placeholder="Ví dụ: Phở Thìn, Highlands Coffee..."
+              />
 
               {/* Expense Switch */}
               <View style={styles.switchRow}>
@@ -490,40 +474,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
                     </TouchableOpacity>
                   </ScrollView>
 
-                  {/* Show Amount Privacy Toggle (when sharing with friends) */}
-                  {privacy !== PrivacyLevel.Private ? (
-                    <TouchableOpacity
-                      style={styles.privacyToggleRow}
-                      onPress={() => setShowAmountToFriends((v) => !v)}
-                      activeOpacity={0.75}
-                      accessibilityRole="switch"
-                      accessibilityState={{ checked: showAmountToFriends }}
-                    >
-                      <View style={commonStyles.row}>
-                        {showAmountToFriends ? (
-                          <Eye color={colors.primary} size={18} />
-                        ) : (
-                          <EyeOff color={colors.textSecondary} size={18} />
-                        )}
-                        <View style={{ marginLeft: 10 }}>
-                          <Text style={styles.privacyToggleTitle}>
-                            {showAmountToFriends
-                              ? 'Hiện số tiền với bạn bè'
-                              : 'Ẩn số tiền (chỉ mình tôi thấy)'}
-                          </Text>
-                          <Text style={styles.privacyToggleSub}>
-                            Bạn bè vẫn thấy ảnh và tên món ăn
-                          </Text>
-                        </View>
-                      </View>
-                      <Switch
-                        value={showAmountToFriends}
-                        onValueChange={setShowAmountToFriends}
-                        trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-                        thumbColor={colors.text}
-                      />
-                    </TouchableOpacity>
-                  ) : null}
+                  <View style={styles.personalNoteRow}>
+                    <Lock color={colors.textSecondary} size={14} />
+                    <Text style={styles.personalNoteText}>
+                      Thông tin chi tiêu chỉ hiển thị riêng với bạn trong tab Chi tiêu.
+                    </Text>
+                  </View>
                 </View>
               ) : null}
 
@@ -810,27 +766,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  privacyToggleRow: {
+  personalNoteRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
     backgroundColor: colors.surfaceLight,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: spacing.base,
   },
-  privacyToggleTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  privacyToggleSub: {
+  personalNoteText: {
+    flex: 1,
     color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   publishBtn: {
     marginTop: 4,

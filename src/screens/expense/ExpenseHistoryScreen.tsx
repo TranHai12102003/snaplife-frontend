@@ -9,6 +9,8 @@ import {
   ScrollView,
   RefreshControl,
   ActivityIndicator,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -25,6 +27,9 @@ import {
   X,
   SlidersHorizontal,
   ChevronRight,
+  ChevronDown,
+  Check,
+  Tag,
   ReceiptText,
   MapPin,
   Calendar,
@@ -144,8 +149,9 @@ export const ExpenseHistoryScreen: React.FC = () => {
     label: initialParams?.initialDateLabel,
   });
 
-  // Amount filter (draft vs applied so typing doesn't spam API)
+  // Amount filter & filter picker sheet
   const [showAmountPanel, setShowAmountPanel] = useState(false);
+  const [activeFilterSheet, setActiveFilterSheet] = useState<'date' | 'category' | null>(null);
   const [minAmountDraft, setMinAmountDraft] = useState('');
   const [maxAmountDraft, setMaxAmountDraft] = useState('');
   const [appliedMinAmount, setAppliedMinAmount] = useState<number | undefined>(undefined);
@@ -344,6 +350,24 @@ export const ExpenseHistoryScreen: React.FC = () => {
 
   const amountFilterActive = appliedMinAmount !== undefined || appliedMaxAmount !== undefined;
 
+  const isDateFiltered = datePreset !== 'all';
+  const dateButtonLabel =
+    datePreset === 'custom' && customRange.label
+      ? customRange.label
+      : DATE_PRESETS.find((p) => p.key === datePreset)?.label || 'Tất cả';
+
+  const selectedCategory = useMemo(
+    () =>
+      selectedCategoryId !== null
+        ? categories.find((c) => c.Id === selectedCategoryId)
+        : undefined,
+    [categories, selectedCategoryId]
+  );
+  const selectedCategoryVisual = selectedCategory
+    ? getCategoryVisual(selectedCategory.Name, selectedCategory.Color)
+    : null;
+  const categoryButtonLabel = selectedCategory?.Name || 'Mọi danh mục';
+
   const renderItem = useCallback(
     ({ item }: { item: ExpenseItemVModel }) => {
       const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl) : null;
@@ -484,106 +508,80 @@ export const ExpenseHistoryScreen: React.FC = () => {
           ) : null}
         </View>
 
-        {/* Date Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-          style={styles.chipsScroll}
-        >
-          {datePreset === 'custom' && customRange.label ? (
-            <TouchableOpacity
-              onPress={() => {
-                haptics.selection();
-                setDatePreset('all');
-                setCustomRange({});
-              }}
-              style={[styles.chip, styles.chipActive]}
-              accessibilityRole="button"
-              accessibilityLabel={`Bỏ lọc ${customRange.label}`}
-            >
-              <Calendar color={colors.onPrimary} size={13} />
-              <Text style={[styles.chipText, styles.chipTextActive]}>{customRange.label}</Text>
-              <X color={colors.onPrimary} size={13} />
-            </TouchableOpacity>
-          ) : null}
-
-          {DATE_PRESETS.map((preset) => {
-            const active = datePreset === preset.key;
-            return (
-              <TouchableOpacity
-                key={preset.key}
-                onPress={() => {
-                  haptics.selection();
-                  setDatePreset(preset.key);
-                  setCustomRange({});
-                }}
-                style={[styles.chip, active && styles.chipActive]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {preset.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* Category Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-          style={styles.chipsScroll}
-        >
+        {/* Compact 2-Button Filter Row: Time & Category (opens vertical Bottom Sheet) */}
+        <View style={styles.filterTriggersRow}>
           <TouchableOpacity
             onPress={() => {
               haptics.selection();
-              setSelectedCategoryId(null);
+              setActiveFilterSheet('date');
             }}
-            style={[styles.catChip, selectedCategoryId === null && styles.catChipActive]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: selectedCategoryId === null }}
+            style={[
+              styles.filterTriggerPill,
+              isDateFiltered && styles.filterTriggerPillActive,
+            ]}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={`Lọc theo thời gian: ${dateButtonLabel}`}
           >
+            <Calendar
+              color={isDateFiltered ? colors.primary : colors.textSecondary}
+              size={15}
+            />
             <Text
               style={[
-                styles.catChipText,
-                selectedCategoryId === null && styles.catChipTextActive,
+                styles.filterTriggerText,
+                isDateFiltered && styles.filterTriggerTextActive,
               ]}
+              numberOfLines={1}
             >
-              Mọi danh mục
+              {dateButtonLabel}
             </Text>
+            <ChevronDown
+              color={isDateFiltered ? colors.primary : colors.textSecondary}
+              size={15}
+            />
           </TouchableOpacity>
 
-          {categories.map((cat) => {
-            const active = selectedCategoryId === cat.Id;
-            const visual = getCategoryVisual(cat.Name, cat.Color);
-            return (
-              <TouchableOpacity
-                key={cat.Id}
-                onPress={() => {
-                  haptics.selection();
-                  setSelectedCategoryId(active ? null : cat.Id);
-                }}
-                style={[
-                  styles.catChip,
-                  active && {
-                    backgroundColor: `${visual.color}26`,
-                    borderColor: visual.color,
-                  },
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <View style={[styles.catDot, { backgroundColor: visual.color }]} />
-                <Text style={[styles.catChipText, active && { color: colors.text, fontWeight: '700' }]}>
-                  {cat.Name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+          <TouchableOpacity
+            onPress={() => {
+              haptics.selection();
+              setActiveFilterSheet('category');
+            }}
+            style={[
+              styles.filterTriggerPill,
+              selectedCategoryVisual && {
+                backgroundColor: `${selectedCategoryVisual.color}22`,
+                borderColor: selectedCategoryVisual.color,
+              },
+            ]}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={`Lọc theo danh mục: ${categoryButtonLabel}`}
+          >
+            {selectedCategoryVisual ? (
+              <View
+                style={[styles.catDot, { backgroundColor: selectedCategoryVisual.color }]}
+              />
+            ) : (
+              <Tag color={colors.textSecondary} size={15} />
+            )}
+            <Text
+              style={[
+                styles.filterTriggerText,
+                selectedCategoryId !== null && styles.filterTriggerTextCategoryActive,
+              ]}
+              numberOfLines={1}
+            >
+              {categoryButtonLabel}
+            </Text>
+            <ChevronDown
+              color={
+                selectedCategoryVisual ? selectedCategoryVisual.color : colors.textSecondary
+              }
+              size={15}
+            />
+          </TouchableOpacity>
+        </View>
 
         {/* Collapsible Amount Range Panel */}
         {showAmountPanel ? (
@@ -747,6 +745,168 @@ export const ExpenseHistoryScreen: React.FC = () => {
           />
         )}
       </View>
+
+      {/* Bottom Sheet for Time & Category Filters */}
+      <Modal
+        visible={activeFilterSheet !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setActiveFilterSheet(null)}
+      >
+        <Pressable
+          style={styles.sheetBackdrop}
+          onPress={() => setActiveFilterSheet(null)}
+        >
+          <Pressable style={styles.sheetCard} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.sheetHandleWrap}>
+              <View style={styles.sheetHandle} />
+            </View>
+
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>
+                {activeFilterSheet === 'date' ? 'Chọn khoảng thời gian' : 'Chọn danh mục'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setActiveFilterSheet(null)}
+                style={styles.sheetCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng bộ lọc"
+                hitSlop={touchTarget.hitSlopSm}
+              >
+                <X color={colors.textSecondary} size={20} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetListContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {activeFilterSheet === 'date' ? (
+                <>
+                  {datePreset === 'custom' && customRange.label ? (
+                    <TouchableOpacity
+                      style={[styles.sheetOptionRow, styles.sheetOptionRowActive]}
+                      onPress={() => setActiveFilterSheet(null)}
+                    >
+                      <Calendar color={colors.primary} size={17} />
+                      <Text style={[styles.sheetOptionText, styles.sheetOptionTextActive]}>
+                        {customRange.label}
+                      </Text>
+                      <Check color={colors.primary} size={17} />
+                    </TouchableOpacity>
+                  ) : null}
+
+                  {DATE_PRESETS.map((preset) => {
+                    const active = datePreset === preset.key;
+                    return (
+                      <TouchableOpacity
+                        key={preset.key}
+                        style={[styles.sheetOptionRow, active && styles.sheetOptionRowActive]}
+                        onPress={() => {
+                          haptics.selection();
+                          setDatePreset(preset.key);
+                          setCustomRange({});
+                          setActiveFilterSheet(null);
+                        }}
+                      >
+                        <Calendar
+                          color={active ? colors.primary : colors.textSecondary}
+                          size={17}
+                        />
+                        <Text
+                          style={[
+                            styles.sheetOptionText,
+                            active && styles.sheetOptionTextActive,
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                        {active ? <Check color={colors.primary} size={17} /> : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={[
+                      styles.sheetOptionRow,
+                      selectedCategoryId === null && styles.sheetOptionRowActive,
+                    ]}
+                    onPress={() => {
+                      haptics.selection();
+                      setSelectedCategoryId(null);
+                      setActiveFilterSheet(null);
+                    }}
+                  >
+                    <View style={styles.sheetCatIconWrap}>
+                      <Tag
+                        color={
+                          selectedCategoryId === null ? colors.primary : colors.textSecondary
+                        }
+                        size={16}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.sheetOptionText,
+                        selectedCategoryId === null && styles.sheetOptionTextActive,
+                      ]}
+                    >
+                      Mọi danh mục
+                    </Text>
+                    {selectedCategoryId === null ? (
+                      <Check color={colors.primary} size={17} />
+                    ) : null}
+                  </TouchableOpacity>
+
+                  {categories.map((cat) => {
+                    const active = selectedCategoryId === cat.Id;
+                    const visual = getCategoryVisual(cat.Name, cat.Color);
+                    return (
+                      <TouchableOpacity
+                        key={cat.Id}
+                        style={[
+                          styles.sheetOptionRow,
+                          active && {
+                            backgroundColor: `${visual.color}1F`,
+                            borderColor: `${visual.color}66`,
+                          },
+                        ]}
+                        onPress={() => {
+                          haptics.selection();
+                          setSelectedCategoryId(cat.Id);
+                          setActiveFilterSheet(null);
+                        }}
+                      >
+                        <View
+                          style={[
+                            styles.sheetCatIconWrap,
+                            { backgroundColor: `${visual.color}22` },
+                          ]}
+                        >
+                          <CategoryIcon name={cat.Name} color={visual.color} size={16} />
+                        </View>
+                        <Text
+                          style={[
+                            styles.sheetOptionText,
+                            active && { color: colors.text, fontWeight: '700' },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {cat.Name}
+                        </Text>
+                        {active ? <Check color={visual.color} size={17} /> : null}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -825,65 +985,134 @@ const styles = StyleSheet.create({
     fontSize: 14,
     paddingVertical: 0,
   },
-  chipsScroll: {
-    flexGrow: 0,
-    marginBottom: 8,
-  },
-  chipsRow: {
-    paddingHorizontal: spacing.base,
-    gap: 8,
-    alignItems: 'center',
-  },
-  chip: {
+  filterTriggersRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 13,
-    height: 34,
-    borderRadius: radii.pill,
+    gap: 10,
+    paddingHorizontal: spacing.base,
+    marginBottom: 8,
+  },
+  filterTriggerPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: radii.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  chipActive: {
-    backgroundColor: colors.primary,
+  filterTriggerPillActive: {
+    backgroundColor: colors.primaryTint,
     borderColor: colors.primary,
   },
-  chipText: {
+  filterTriggerText: {
+    flex: 1,
     color: colors.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },
-  chipTextActive: {
-    color: colors.onPrimary,
+  filterTriggerTextActive: {
+    color: colors.primary,
     fontWeight: '700',
   },
-  catChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  catChipActive: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
+  filterTriggerTextCategoryActive: {
+    color: colors.text,
+    fontWeight: '700',
   },
   catDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
   },
-  catChipText: {
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: colors.overlay,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  sheetCard: {
+    width: '100%',
+    maxWidth: 540,
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radii.xl,
+    borderTopRightRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    maxHeight: '72%',
+    paddingBottom: 24,
+  },
+  sheetHandleWrap: {
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.borderStrong,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 20,
+    paddingRight: 10,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  sheetTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  sheetCloseBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetScroll: {
+    maxHeight: 400,
+  },
+  sheetListContent: {
+    padding: spacing.base,
+    gap: 8,
+  },
+  sheetOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  sheetOptionRowActive: {
+    backgroundColor: colors.primaryTint,
+    borderColor: colors.photoPillBorder,
+  },
+  sheetCatIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetOptionText: {
+    flex: 1,
     color: colors.textSecondary,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '600',
   },
-  catChipTextActive: {
+  sheetOptionTextActive: {
     color: colors.primary,
     fontWeight: '700',
   },

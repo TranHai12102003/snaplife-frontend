@@ -42,6 +42,17 @@ export interface ExpenseItemVModel {
   CreatedDate: string;
 }
 
+export interface FoodCalendarSnapItemVModel {
+  PostId: number;
+  ThumbnailUrl?: string;
+  FoodName?: string;
+  CategoryName?: string;
+  Amount: number;
+  Currency: string;
+  LocationName?: string;
+  CreatedDate: string;
+}
+
 export interface FoodCalendarDayVModel {
   Date: string;
   TotalAmount: number;
@@ -49,6 +60,7 @@ export interface FoodCalendarDayVModel {
   Count: number;
   ThumbnailUrl?: string;
   FoodNames: string[];
+  Items?: FoodCalendarSnapItemVModel[];
 }
 
 export interface ExpenseSummaryVModel {

@@ -111,6 +111,7 @@ export interface PostUpdateRequest {
 }
 
 export interface PostFilterParams extends BaseFilterParams {
+  AuthorId?: string;
   IsExpenseOnly?: boolean;
   GroupId?: number;
   ExpenseCategoryId?: number;

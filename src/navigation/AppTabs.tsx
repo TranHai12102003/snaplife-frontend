@@ -12,7 +12,7 @@ import { ChatListScreen } from '../screens/chat/ChatListScreen';
 import { useChatStore } from '../stores/useChatStore';
 
 export type AppTabsParamList = {
-  FeedTab: { refreshTimestamp?: number; isExpense?: boolean } | undefined;
+  FeedTab: { refreshTimestamp?: number } | undefined;
   SquadTab: undefined;
   CameraTab: undefined;
   ExpenseTab: undefined;

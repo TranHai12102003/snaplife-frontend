@@ -12,7 +12,7 @@ import {
   Platform,
   Pressable,
 } from 'react-native';
-import { X, Users, Lock, MapPin, Eye, EyeOff } from 'lucide-react-native';
+import { X, Users, Lock } from 'lucide-react-native';
 import {
   colors,
   commonStyles,
@@ -24,6 +24,7 @@ import {
 } from '../../theme';
 import { Button } from '../common/Button';
 import { CategoryIcon } from '../common/CategoryIcon';
+import { LocationPickerInput } from '../common/LocationPickerInput';
 import { PostDetailVModel, PrivacyLevel } from '../../types/post.types';
 import { postApi } from '../../api/postApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
@@ -55,12 +56,13 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
 
   const [content, setContent] = useState('');
   const [locationName, setLocationName] = useState('');
+  const [latitude, setLatitude] = useState<number | undefined>(undefined);
+  const [longitude, setLongitude] = useState<number | undefined>(undefined);
   const [privacy, setPrivacy] = useState<PrivacyLevel>(PrivacyLevel.Friends);
   const [isExpense, setIsExpense] = useState(false);
   const [amountRaw, setAmountRaw] = useState('');
   const [foodName, setFoodName] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
-  const [showAmountToFriends, setShowAmountToFriends] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -70,12 +72,13 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
       if (post) {
         setContent(post.Content || '');
         setLocationName(post.LocationName || '');
+        setLatitude(post.Latitude);
+        setLongitude(post.Longitude);
         setPrivacy(post.Privacy ?? PrivacyLevel.Friends);
         setIsExpense(Boolean(post.IsExpense));
         setAmountRaw(post.Amount ? String(Math.round(post.Amount)) : '');
         setFoodName(post.FoodName || '');
         setSelectedCategoryId(post.ExpenseCategoryId ?? null);
-        setShowAmountToFriends(Boolean(post.ShowAmountToFriends));
         setErrorMsg('');
       }
     }
@@ -89,14 +92,16 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
     setIsSaving(true);
 
     try {
-      const nextShowAmount = privacy === PrivacyLevel.Private ? false : showAmountToFriends;
       const finalAmount = isExpense && parsedAmount > 0 ? parsedAmount : undefined;
+      const trimmedLocation = locationName.trim() || undefined;
+      const finalLat = trimmedLocation ? latitude : undefined;
+      const finalLng = trimmedLocation ? longitude : undefined;
 
       const res = await postApi.updatePost(post.Id, {
         Content: content.trim() || undefined,
-        LocationName: locationName.trim() || undefined,
-        Latitude: post.Latitude,
-        Longitude: post.Longitude,
+        LocationName: trimmedLocation,
+        Latitude: finalLat,
+        Longitude: finalLng,
         Privacy: privacy,
         IsPinned: post.IsPinned,
         IsExpense: isExpense,
@@ -104,7 +109,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
         Currency: post.Currency || 'VND',
         FoodName: isExpense ? foodName.trim() || undefined : undefined,
         ExpenseCategoryId: isExpense ? selectedCategoryId ?? undefined : undefined,
-        ShowAmountToFriends: nextShowAmount,
+        ShowAmountToFriends: false,
       });
 
       if (res.IsSuccess) {
@@ -113,14 +118,16 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
         const mergedPost: PostDetailVModel = {
           ...post,
           Content: content.trim() || undefined,
-          LocationName: locationName.trim() || undefined,
+          LocationName: trimmedLocation,
+          Latitude: finalLat,
+          Longitude: finalLng,
           Privacy: privacy,
           IsExpense: isExpense,
           Amount: finalAmount,
           FoodName: isExpense ? foodName.trim() || undefined : undefined,
           ExpenseCategoryId: isExpense ? selectedCategoryId ?? undefined : undefined,
           ExpenseCategoryName: isExpense ? matchedCat?.Name ?? post.ExpenseCategoryName : undefined,
-          ShowAmountToFriends: nextShowAmount,
+          ShowAmountToFriends: false,
         };
         onSaved(mergedPost);
         onClose();
@@ -235,16 +242,16 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
 
             {/* Location */}
             <Text style={styles.label}>Địa điểm / Quán ăn</Text>
-            <View style={styles.iconInputWrap}>
-              <MapPin color={colors.textSecondary} size={17} />
-              <TextInput
-                value={locationName}
-                onChangeText={setLocationName}
-                placeholder="Ví dụ: Phở Thìn Lò Đúc, Highlands..."
-                placeholderTextColor={colors.textMuted}
-                style={styles.iconTextInput}
-              />
-            </View>
+            <LocationPickerInput
+              locationName={locationName}
+              latitude={latitude}
+              longitude={longitude}
+              onChangeLocation={(next) => {
+                setLocationName(next.locationName);
+                setLatitude(next.latitude);
+                setLongitude(next.longitude);
+              }}
+            />
 
             {/* Expense Toggle */}
             <View style={styles.switchRow}>
@@ -337,30 +344,12 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
                   })}
                 </ScrollView>
 
-                {privacy !== PrivacyLevel.Private ? (
-                  <TouchableOpacity
-                    style={styles.privacyRow}
-                    onPress={() => setShowAmountToFriends((v) => !v)}
-                    activeOpacity={0.75}
-                  >
-                    <View style={[commonStyles.row, commonStyles.flex1, { gap: 10 }]}>
-                      {showAmountToFriends ? (
-                        <Eye color={colors.primary} size={18} />
-                      ) : (
-                        <EyeOff color={colors.textSecondary} size={18} />
-                      )}
-                      <Text style={styles.privacyTitle}>
-                        {showAmountToFriends ? 'Hiện số tiền với bạn bè' : 'Ẩn số tiền với bạn bè'}
-                      </Text>
-                    </View>
-                    <Switch
-                      value={showAmountToFriends}
-                      onValueChange={setShowAmountToFriends}
-                      trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-                      thumbColor={colors.text}
-                    />
-                  </TouchableOpacity>
-                ) : null}
+                <View style={styles.personalNoteRow}>
+                  <Lock color={colors.textSecondary} size={14} />
+                  <Text style={styles.personalNoteText}>
+                    Thông tin chi tiêu chỉ hiển thị riêng với bạn trong tab Chi tiêu.
+                  </Text>
+                </View>
               </View>
             ) : null}
 
@@ -601,21 +590,22 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '700',
   },
-  privacyRow: {
+  personalNoteRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
     backgroundColor: colors.surfaceLight,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: spacing.md,
   },
-  privacyTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
+  personalNoteText: {
+    flex: 1,
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
 });
