@@ -29,12 +29,11 @@ import {
 } from 'lucide-react-native';
 import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.types';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '../../theme';
-import { formatCurrency, formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
+import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { getLocalPostPreview } from '../../utils/localMediaCache';
 import { ReactionPickerBar, ReactionBarLayout } from './ReactionPickerBar';
 import { EmojiBurstOverlay, EmojiBurstTrigger } from './EmojiBurstOverlay';
 import { REACTION_EMOJIS } from '../../constants/reactions';
-import { CategoryIcon } from '../common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
 
 export interface PostCardProps {
@@ -414,10 +413,6 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   };
 
   const displayReactions = getDisplayReactions();
-  const canRevealAmount = post.IsExpense && (post.ShowAmountToFriends || post.IsOwner);
-  const hasPositiveAmount = canRevealAmount && post.Amount !== undefined && post.Amount > 0;
-  const showExpensePill =
-    post.IsExpense && (canRevealAmount || Boolean(post.FoodName || post.ExpenseCategoryName));
 
   // Build the 3 quick-react slots: default [❤️, 😂, 🤤]; if user chose one of [🔥, 😮, 😢], show it in slot 3
   const quickEmojiSlots = (() => {
@@ -437,14 +432,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     const hasSubMeta = Boolean(
       post.LocationName || post.Privacy === PrivacyLevel.Private || (post.IsPinned && post.IsOwner)
     );
-    const verticalChrome = hasSubMeta ? 162 : 140;
+    const verticalChrome = hasSubMeta ? 182 : 158;
     const availablePhotoHeight = viewportHeight
       ? Math.max(250, viewportHeight - verticalChrome)
       : fullWidth;
     const photoSize = Math.min(fullWidth, availablePhotoHeight);
     const webGlassStyle =
       Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)' } as any) : null;
-    const showTopOverlay = showExpensePill || Boolean(post.IsOwner && onOwnerMenuPress);
+    const showTopOverlay = Boolean(post.IsOwner && onOwnerMenuPress);
 
     return (
       <View
@@ -523,27 +518,10 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               ) : null}
             </Pressable>
 
-            {/* Top Overlay: Left = Expense Pill (if any), Right = Owner Menu (···) */}
+            {/* Top Overlay: Right = Owner Menu (···) — photo stays completely clean */}
             {showTopOverlay ? (
               <View style={styles.locketTopOverlay} pointerEvents="box-none">
-                {showExpensePill ? (
-                  <View style={[styles.locketPhotoExpensePill, webGlassStyle]}>
-                    <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={13} />
-                    <Text style={styles.locketExpenseText} numberOfLines={1}>
-                      {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                      {hasPositiveAmount ? (
-                        <>
-                          {' · '}
-                          <Text style={[styles.expenseAmountText, tabularNums]}>
-                            {formatCurrency(post.Amount!, post.Currency)}
-                          </Text>
-                        </>
-                      ) : null}
-                    </Text>
-                  </View>
-                ) : (
-                  <View />
-                )}
+                <View />
 
                 {post.IsOwner && onOwnerMenuPress ? (
                   <TouchableOpacity
@@ -609,14 +587,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
             {hasSubMeta ? (
               <View style={styles.locketMetaSubRow}>
                 {post.IsPinned && post.IsOwner ? (
-                  <Pin color={colors.primary} size={11} strokeWidth={2.4} />
+                  <Pin color={colors.primary} size={13} strokeWidth={2.4} />
                 ) : null}
                 {post.Privacy === PrivacyLevel.Private ? (
-                  <Lock color={colors.textSecondary} size={11} />
+                  <Lock color={colors.textSecondary} size={13} />
                 ) : null}
                 {post.LocationName ? (
                   <>
-                    <MapPin color={colors.primary} size={11} />
+                    <MapPin color={colors.primary} size={13} />
                     <Text style={styles.locketMetaLocationText} numberOfLines={1}>
                       {post.LocationName}
                     </Text>
@@ -675,7 +653,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                 </>
               ) : (
                 <>
-                  <Sparkles color={colors.textSecondary} size={16} strokeWidth={2} />
+                  <Sparkles color={colors.textSecondary} size={18} strokeWidth={2} />
                   <Text style={styles.locketActivityText}>Chưa có hoạt động nào!</Text>
                 </>
               )}
@@ -900,24 +878,6 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                 />
               </Animated.View>
             </>
-          ) : null}
-
-          {/* Expense Pill Overlay */}
-          {showExpensePill ? (
-            <View style={styles.expenseBadge}>
-              <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={14} />
-              <Text style={styles.expenseBadgeText} numberOfLines={1}>
-                {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                {hasPositiveAmount ? (
-                  <>
-                    {' · '}
-                    <Text style={[styles.expenseAmountText, tabularNums]}>
-                      {formatCurrency(post.Amount!, post.Currency)}
-                    </Text>
-                  </>
-                ) : null}
-              </Text>
-            </View>
           ) : null}
         </Pressable>
       </View>
@@ -1490,19 +1450,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(12, 12, 15, 0.56)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
   locketCaptionText: {
     color: colors.text,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '600',
     textAlign: 'center',
   },
   locketMetaBlock: {
-    marginTop: 14,
+    marginTop: 16,
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
@@ -1512,41 +1472,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 9,
     maxWidth: '100%',
   },
   locketMetaAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
   },
   locketMetaAvatarInitial: {
     color: colors.primary,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '800',
   },
   locketMetaAuthorName: {
     color: colors.text,
-    fontSize: 15.5,
+    fontSize: 17,
     fontWeight: '800',
     flexShrink: 1,
   },
   locketMetaTimeText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
   },
   locketMetaSubRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    marginTop: 4,
+    gap: 6,
+    marginTop: 6,
     maxWidth: '92%',
   },
   locketMetaLocationText: {
     color: colors.textSecondary,
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -1554,8 +1514,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 54,
-    marginTop: 24,
+    minHeight: 56,
+    marginTop: 22,
     overflow: 'visible',
     zIndex: 100,
   },
@@ -1563,9 +1523,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    minHeight: 48,
-    paddingHorizontal: 24,
+    gap: 9,
+    minHeight: 52,
+    paddingHorizontal: 26,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceLight,
     borderWidth: 1,
@@ -1590,7 +1550,7 @@ const styles = StyleSheet.create({
   },
   locketActivityText: {
     color: colors.textSecondary,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
   },
   locketActivityTextActive: {
@@ -1598,7 +1558,7 @@ const styles = StyleSheet.create({
   },
   locketUnifiedPill: {
     width: '100%',
-    height: 54,
+    height: 56,
     borderRadius: radii.pill,
     backgroundColor: colors.surfaceLight,
     borderWidth: 1,
@@ -1616,7 +1576,7 @@ const styles = StyleSheet.create({
   },
   locketReplyPlaceholder: {
     color: colors.textSecondary,
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '500',
   },
   locketQuickEmojiGroup: {
@@ -1625,9 +1585,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   locketQuickEmojiBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -1638,13 +1598,13 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   locketQuickEmojiText: {
-    fontSize: 22,
-    lineHeight: 27,
+    fontSize: 23,
+    lineHeight: 28,
   },
   locketMoreEmojiBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },

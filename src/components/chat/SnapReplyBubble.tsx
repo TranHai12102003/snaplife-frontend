@@ -1,11 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
-import { ImageOff, Wallet } from 'lucide-react-native';
+import { ImageOff } from 'lucide-react-native';
 import { RepliedPostSnapshotVModel } from '../../types/chat.types';
-import { colors, radii, tabularNums } from '../../theme';
+import { colors, radii } from '../../theme';
 import {
-  formatCompactCurrency,
   formatRelativeTime,
   getFullMediaUrl,
 } from '../../utils/formatters';
@@ -37,11 +36,6 @@ export const SnapReplyBubble: React.FC<SnapReplyBubbleProps> = ({
   const timeLabel = formatRelativeTime(repliedPost.PostCreatedDate)
     .replace(' trước', '')
     .trim();
-
-  const hasExpenseInfo =
-    repliedPost.IsExpense &&
-    (Boolean(repliedPost.FoodName) ||
-      (repliedPost.Amount !== undefined && repliedPost.Amount !== null));
 
   return (
     <TouchableOpacity
@@ -90,28 +84,16 @@ export const SnapReplyBubble: React.FC<SnapReplyBubbleProps> = ({
         ) : null}
       </View>
 
-      {/* Bottom translucent Caption / Expense pills */}
-      <View style={styles.bottomOverlay}>
-        {hasExpenseInfo ? (
-          <View style={styles.expensePill}>
-            <Wallet color={colors.primary} size={11} />
-            <Text style={[styles.expenseText, tabularNums]} numberOfLines={1}>
-              {repliedPost.FoodName || 'Chi tiêu'}
-              {repliedPost.Amount !== undefined && repliedPost.Amount !== null
-                ? ` · ${formatCompactCurrency(repliedPost.Amount)}`
-                : ''}
-            </Text>
-          </View>
-        ) : null}
-
-        {repliedPost.Caption ? (
+      {/* Bottom translucent Caption pill */}
+      {repliedPost.Caption ? (
+        <View style={styles.bottomOverlay}>
           <View style={styles.captionPill}>
             <Text style={styles.captionText} numberOfLines={2}>
               {repliedPost.Caption}
             </Text>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </TouchableOpacity>
   );
 };
@@ -184,23 +166,6 @@ const styles = StyleSheet.create({
     bottom: 10,
     alignItems: 'center',
     gap: 5,
-  },
-  expensePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(12, 12, 15, 0.76)',
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    maxWidth: '100%',
-  },
-  expenseText: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
   },
   captionPill: {
     backgroundColor: 'rgba(12, 12, 15, 0.68)',

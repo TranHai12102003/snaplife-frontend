@@ -14,8 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react-native';
-import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
+import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2, Lock } from 'lucide-react-native';
+import { colors, commonStyles, radii, spacing, tabularNums, touchTarget, typography } from '../../theme';
 import { postApi } from '../../api/postApi';
 import { chatApi } from '../../api/chatApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
@@ -26,6 +26,8 @@ import { PostCard } from '../../components/feed/PostCard';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
+import { CategoryIcon } from '../../components/common/CategoryIcon';
+import { formatCurrency } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -246,6 +248,53 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
             onOwnerMenuPress={() => setShowOwnerSheet(true)}
             onPhotoPress={() => setShowPhotoViewer(true)}
           />
+
+          {/* Personal Expense Summary Card (Strictly Owner-Only) */}
+          {post.IsOwner && post.IsExpense ? (
+            <View style={styles.personalExpenseCard}>
+              <View style={styles.personalExpenseHeader}>
+                <View style={styles.personalExpenseTitleRow}>
+                  <Lock color={colors.textSecondary} size={13} />
+                  <Text style={styles.personalExpenseTitle}>
+                    Chi tiêu cá nhân · Chỉ mình bạn thấy
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={styles.personalExpenseEditBtn}
+                  onPress={() => {
+                    haptics.light();
+                    setShowEditModal(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chỉnh sửa thông tin chi tiêu"
+                  hitSlop={touchTarget.hitSlopSm}
+                >
+                  <Edit3 color={colors.primary} size={13} />
+                  <Text style={styles.personalExpenseEditText}>Sửa</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.personalExpenseBody}>
+                <View style={styles.personalExpenseIconBox}>
+                  <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={20} />
+                </View>
+                <View style={styles.personalExpenseMeta}>
+                  <Text style={styles.personalExpenseFood} numberOfLines={1}>
+                    {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
+                  </Text>
+                  <Text style={styles.personalExpenseCategory} numberOfLines={1}>
+                    {post.ExpenseCategoryName || 'Khác'}
+                  </Text>
+                </View>
+                {post.Amount !== undefined && post.Amount !== null ? (
+                  <Text style={[styles.personalExpenseAmount, tabularNums]}>
+                    {formatCurrency(post.Amount, post.Currency)}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
         </ScrollView>
       )}
 
@@ -441,6 +490,82 @@ const styles = StyleSheet.create({
   toastActionText: {
     color: colors.onPrimary,
     fontSize: 12,
+    fontWeight: '800',
+  },
+  personalExpenseCard: {
+    marginTop: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radii.xl,
+    padding: spacing.base,
+    borderWidth: 1,
+    borderColor: colors.photoPillBorder,
+    gap: 12,
+  },
+  personalExpenseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  personalExpenseTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  personalExpenseTitle: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  personalExpenseEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.photoPillBorder,
+  },
+  personalExpenseEditText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  personalExpenseBody: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  personalExpenseIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  personalExpenseMeta: {
+    flex: 1,
+    gap: 2,
+  },
+  personalExpenseFood: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  personalExpenseCategory: {
+    color: colors.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  personalExpenseAmount: {
+    color: colors.primary,
+    fontSize: 16,
     fontWeight: '800',
   },
 });

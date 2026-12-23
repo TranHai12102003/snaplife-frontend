@@ -12,9 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { X, MapPin } from 'lucide-react-native';
 import { PostDetailVModel } from '../../types/post.types';
-import { colors, radii, spacing, tabularNums, touchTarget } from '../../theme';
-import { formatCurrency, formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
-import { CategoryIcon } from '../common/CategoryIcon';
+import { colors, spacing, touchTarget } from '../../theme';
+import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 
 interface PhotoViewerModalProps {
@@ -78,7 +77,6 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
     ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
     : null;
   const authorName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
-  const canRevealAmount = post.IsExpense && (post.ShowAmountToFriends || post.IsOwner);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -128,23 +126,6 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
 
           {/* Bottom Metadata Overlay */}
           <View style={styles.bottomBar}>
-            {post.IsExpense && (canRevealAmount || post.FoodName || post.ExpenseCategoryName) ? (
-              <View style={styles.expensePill}>
-                <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={15} />
-                <Text style={styles.expenseText}>
-                  {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                  {canRevealAmount && post.Amount !== undefined ? (
-                    <>
-                      {' · '}
-                      <Text style={[styles.expenseAmount, tabularNums]}>
-                        {formatCurrency(post.Amount, post.Currency)}
-                      </Text>
-                    </>
-                  ) : null}
-                </Text>
-              </View>
-            ) : null}
-
             {post.LocationName ? (
               <View style={styles.locationRow}>
                 <MapPin color={colors.textSecondary} size={14} />
@@ -225,27 +206,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.base,
     gap: 8,
-  },
-  expensePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 7,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-  },
-  expenseText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  expenseAmount: {
-    color: colors.primary,
-    fontWeight: '800',
   },
   locationRow: {
     flexDirection: 'row',

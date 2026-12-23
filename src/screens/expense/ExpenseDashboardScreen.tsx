@@ -295,6 +295,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
               month={currentMonth}
               days={calendarDays}
               onViewDayExpenses={openDayHistory}
+              onSelectPost={(postId) => navigation.navigate('PostDetail', { postId })}
             />
           ) : null}
 

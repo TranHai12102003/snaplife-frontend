@@ -23,7 +23,9 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -44,6 +46,12 @@
         {
           "photosPermission": "Cho phép SnapLife truy cập thư viện ảnh để đăng khoảnh khắc, ảnh đại diện và gửi ảnh trò chuyện.",
           "cameraPermission": "Cho phép SnapLife sử dụng máy ảnh để chụp ảnh trực tiếp."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Cho phép SnapLife lấy vị trí hiện tại để gắn địa điểm cho bài Snap và hiển thị trên bản đồ kỷ niệm."
         }
       ]
     ],

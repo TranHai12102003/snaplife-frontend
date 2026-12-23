@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -6,18 +6,38 @@ import {
   TouchableOpacity,
   Modal,
   Pressable,
+  FlatList,
+  LayoutChangeEvent,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { Calendar, X, UtensilsCrossed, ChevronRight } from 'lucide-react-native';
-import { FoodCalendarDayVModel } from '../../types/expense.types';
+import {
+  Calendar,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+} from 'lucide-react-native';
+import {
+  FoodCalendarDayVModel,
+  FoodCalendarSnapItemVModel,
+} from '../../types/expense.types';
 import { colors, radii, spacing, tabularNums, touchTarget } from '../../theme';
-import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../utils/formatters';
+import {
+  formatCompactCurrency,
+  formatCurrency,
+  getFullMediaUrl,
+} from '../../utils/formatters';
+import { CategoryIcon } from '../common/CategoryIcon';
+import { haptics } from '../../utils/haptics';
 
 interface FoodCalendarGridProps {
   year: number;
   month: number; // 1-12
   days: FoodCalendarDayVModel[];
   onViewDayExpenses?: (day: FoodCalendarDayVModel) => void;
+  onSelectPost?: (postId: number) => void;
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -27,20 +47,68 @@ interface CalendarCell {
   data?: FoodCalendarDayVModel;
 }
 
+function parseDateParts(raw: string): { year: number; month: number; day: number } | null {
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+  if (isoMatch) {
+    return {
+      year: Number(isoMatch[1]),
+      month: Number(isoMatch[2]),
+      day: Number(isoMatch[3]),
+    };
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return {
+    year: parsed.getFullYear(),
+    month: parsed.getMonth() + 1,
+    day: parsed.getDate(),
+  };
+}
+
+function formatDayHeading(raw?: string): string {
+  if (!raw) return '';
+  const parts = parseDateParts(raw);
+  if (!parts) return raw;
+  const d = String(parts.day).padStart(2, '0');
+  const m = String(parts.month).padStart(2, '0');
+  return `${d}/${m}/${parts.year}`;
+}
+
+function formatSnapTime(raw?: string): string {
+  if (!raw) return '';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
   year,
   month,
   days,
   onViewDayExpenses,
+  onSelectPost,
 }) => {
   const [selectedDay, setSelectedDay] = useState<FoodCalendarDayVModel | null>(null);
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [carouselWidth, setCarouselWidth] = useState(0);
+  const carouselRef = useRef<FlatList<FoodCalendarSnapItemVModel>>(null);
+
+  useEffect(() => {
+    setActiveSlideIndex(0);
+    if (selectedDay) {
+      carouselRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [selectedDay]);
 
   const dayMap = useMemo(() => {
     const map = new Map<number, FoodCalendarDayVModel>();
     (days || []).forEach((item) => {
-      const parsed = new Date(item.Date);
-      if (!Number.isNaN(parsed.getTime())) {
-        map.set(parsed.getDate(), item);
+      const parts = parseDateParts(item.Date);
+      if (parts) {
+        map.set(parts.day, item);
       }
     });
     return map;
@@ -70,10 +138,62 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
     return rows;
   }, [year, month, dayMap]);
 
+  const dayItems = useMemo<FoodCalendarSnapItemVModel[]>(() => {
+    if (!selectedDay) return [];
+    if (Array.isArray(selectedDay.Items) && selectedDay.Items.length > 0) {
+      return selectedDay.Items;
+    }
+    return [
+      {
+        PostId: 0,
+        ThumbnailUrl: selectedDay.ThumbnailUrl,
+        FoodName: selectedDay.FoodNames?.[0],
+        CategoryName: undefined,
+        Amount: selectedDay.TotalAmount,
+        Currency: selectedDay.Currency || 'VND',
+        LocationName: undefined,
+        CreatedDate: selectedDay.Date,
+      },
+    ];
+  }, [selectedDay]);
+
   const activeDayCount = dayMap.size;
-  const selectedThumb = selectedDay?.ThumbnailUrl
-    ? getFullMediaUrl(selectedDay.ThumbnailUrl, 'thumb')
-    : null;
+  const hasMultipleSnaps = dayItems.length > 1;
+
+  const handleCarouselLayout = (e: LayoutChangeEvent) => {
+    const measured = Math.round(e.nativeEvent.layout.width);
+    if (measured > 0 && Math.abs(measured - carouselWidth) > 1) {
+      setCarouselWidth(measured);
+    }
+  };
+
+  const goToSlide = (targetIndex: number) => {
+    if (dayItems.length === 0) return;
+    const clamped = Math.max(0, Math.min(targetIndex, dayItems.length - 1));
+    setActiveSlideIndex(clamped);
+    if (carouselWidth > 0) {
+      carouselRef.current?.scrollToOffset({
+        offset: clamped * carouselWidth,
+        animated: true,
+      });
+    }
+  };
+
+  const handleCarouselScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (carouselWidth <= 0) return;
+    const idx = Math.round(e.nativeEvent.contentOffset.x / carouselWidth);
+    const clamped = Math.max(0, Math.min(idx, dayItems.length - 1));
+    if (clamped !== activeSlideIndex) {
+      setActiveSlideIndex(clamped);
+    }
+  };
+
+  const handleOpenPost = (postId: number) => {
+    if (!onSelectPost || postId <= 0) return;
+    haptics.light();
+    setSelectedDay(null);
+    onSelectPost(postId);
+  };
 
   return (
     <View style={styles.section}>
@@ -107,24 +227,25 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
               const thumb = entry?.ThumbnailUrl
                 ? getFullMediaUrl(entry.ThumbnailUrl, 'thumb')
                 : null;
-              const hasExpense = Boolean(entry && entry.TotalAmount > 0);
+              const hasExpense = Boolean(entry && entry.Count > 0);
 
               return (
                 <TouchableOpacity
                   key={`d-${cell.dayNumber}`}
                   activeOpacity={hasExpense ? 0.78 : 1}
                   disabled={!hasExpense}
-                  onPress={() => entry && setSelectedDay(entry)}
+                  onPress={() => {
+                    if (!entry) return;
+                    haptics.light();
+                    setSelectedDay(entry);
+                  }}
                   accessibilityRole={hasExpense ? 'button' : 'text'}
                   accessibilityLabel={
                     hasExpense && entry
                       ? `Ngày ${cell.dayNumber}, đã chi ${formatCurrency(entry.TotalAmount)}, ${entry.Count} món`
                       : `Ngày ${cell.dayNumber}, chưa có chi tiêu`
                   }
-                  style={[
-                    styles.cell,
-                    hasExpense && styles.cellActive,
-                  ]}
+                  style={[styles.cell, hasExpense && styles.cellActive]}
                 >
                   {thumb ? (
                     <Image
@@ -160,7 +281,7 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
         ))}
       </View>
 
-      {/* Day Detail Modal */}
+      {/* Day Detail Modal with Horizontal Snap Carousel */}
       <Modal
         visible={selectedDay !== null}
         transparent
@@ -171,9 +292,7 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
           <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>
-                {selectedDay
-                  ? `Chi tiêu ngày ${new Date(selectedDay.Date).toLocaleDateString('vi-VN')}`
-                  : ''}
+                {selectedDay ? `Chi tiêu ngày ${formatDayHeading(selectedDay.Date)}` : ''}
               </Text>
               <TouchableOpacity
                 onPress={() => setSelectedDay(null)}
@@ -186,31 +305,179 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
               </TouchableOpacity>
             </View>
 
-            {selectedThumb ? (
-              <Image source={{ uri: selectedThumb }} style={styles.modalPhoto} contentFit="cover" />
+            {/* Horizontal Swipeable Snap Carousel */}
+            {dayItems.length > 0 ? (
+              <View style={styles.carouselSection}>
+                <View style={styles.carouselContainer} onLayout={handleCarouselLayout}>
+                  {carouselWidth > 0 ? (
+                    <FlatList
+                      ref={carouselRef}
+                      data={dayItems}
+                      horizontal
+                      pagingEnabled
+                      snapToInterval={carouselWidth}
+                      snapToAlignment="start"
+                      decelerationRate="fast"
+                      showsHorizontalScrollIndicator={false}
+                      keyExtractor={(item, index) => `${item.PostId || 'snap'}-${index}`}
+                      getItemLayout={(_data, index) => ({
+                        length: carouselWidth,
+                        offset: carouselWidth * index,
+                        index,
+                      })}
+                      onMomentumScrollEnd={handleCarouselScrollEnd}
+                      onScrollEndDrag={handleCarouselScrollEnd}
+                      renderItem={({ item }) => {
+                        const photoUri = item.ThumbnailUrl
+                          ? getFullMediaUrl(item.ThumbnailUrl, 'feed')
+                          : null;
+                        const label = item.FoodName || item.CategoryName || 'Chi tiêu';
+                        const timeLabel = formatSnapTime(item.CreatedDate);
+                        const canOpenPost = Boolean(onSelectPost && item.PostId > 0);
+
+                        return (
+                          <TouchableOpacity
+                            activeOpacity={canOpenPost ? 0.88 : 1}
+                            disabled={!canOpenPost}
+                            onPress={() => handleOpenPost(item.PostId)}
+                            style={[styles.carouselSlide, { width: carouselWidth }]}
+                            accessibilityRole={canOpenPost ? 'button' : 'image'}
+                            accessibilityLabel={`Snap ${label}, ${formatCurrency(
+                              item.Amount,
+                              item.Currency
+                            )}`}
+                          >
+                            {photoUri ? (
+                              <Image
+                                source={{ uri: photoUri }}
+                                style={styles.carouselImage}
+                                contentFit="cover"
+                                cachePolicy="memory-disk"
+                              />
+                            ) : (
+                              <View style={styles.carouselPlaceholder}>
+                                <CategoryIcon
+                                  name={item.CategoryName || item.FoodName}
+                                  size={34}
+                                />
+                                <Text style={styles.placeholderTitle} numberOfLines={1}>
+                                  {label}
+                                </Text>
+                                <Text style={styles.placeholderSub}>Khoản chi không có ảnh</Text>
+                              </View>
+                            )}
+
+                            {/* Bottom Info Bar per Snap */}
+                            <View style={styles.slideOverlayBar}>
+                              <View style={styles.slideOverlayLeft}>
+                                <Text style={styles.slideFoodTitle} numberOfLines={1}>
+                                  {label}
+                                </Text>
+                                {timeLabel || item.LocationName ? (
+                                  <View style={styles.slideSubMeta}>
+                                    {timeLabel ? (
+                                      <Text style={[styles.slideSubText, tabularNums]}>
+                                        {timeLabel}
+                                      </Text>
+                                    ) : null}
+                                    {item.LocationName ? (
+                                      <>
+                                        {timeLabel ? (
+                                          <Text style={styles.slideSubText}>·</Text>
+                                        ) : null}
+                                        <MapPin color={colors.primary} size={11} />
+                                        <Text style={styles.slideSubText} numberOfLines={1}>
+                                          {item.LocationName}
+                                        </Text>
+                                      </>
+                                    ) : null}
+                                  </View>
+                                ) : null}
+                              </View>
+                              <Text style={[styles.slideAmountText, tabularNums]}>
+                                {formatCurrency(item.Amount, item.Currency)}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      }}
+                    />
+                  ) : (
+                    <View style={styles.carouselPlaceholder} />
+                  )}
+
+                  {/* Counter Pill (e.g. 1 / 3) */}
+                  {hasMultipleSnaps ? (
+                    <View style={styles.counterBadge} pointerEvents="none">
+                      <Text style={[styles.counterBadgeText, tabularNums]}>
+                        {activeSlideIndex + 1} / {dayItems.length}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Quick Prev / Next Arrows (helpful on Web & touch) */}
+                  {hasMultipleSnaps && activeSlideIndex > 0 ? (
+                    <TouchableOpacity
+                      style={[styles.navArrowBtn, styles.navArrowLeft]}
+                      onPress={() => {
+                        haptics.selection();
+                        goToSlide(activeSlideIndex - 1);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xem ảnh trước"
+                      hitSlop={touchTarget.hitSlopSm}
+                    >
+                      <ChevronLeft color={colors.text} size={18} />
+                    </TouchableOpacity>
+                  ) : null}
+
+                  {hasMultipleSnaps && activeSlideIndex < dayItems.length - 1 ? (
+                    <TouchableOpacity
+                      style={[styles.navArrowBtn, styles.navArrowRight]}
+                      onPress={() => {
+                        haptics.selection();
+                        goToSlide(activeSlideIndex + 1);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xem ảnh tiếp theo"
+                      hitSlop={touchTarget.hitSlopSm}
+                    >
+                      <ChevronRight color={colors.text} size={18} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {/* Pagination Dots (hidden when > 8 items to keep modal compact) */}
+                {hasMultipleSnaps && dayItems.length <= 8 ? (
+                  <View style={styles.dotsRow}>
+                    {dayItems.map((item, idx) => {
+                      const active = idx === activeSlideIndex;
+                      return (
+                        <TouchableOpacity
+                          key={`dot-${item.PostId || idx}-${idx}`}
+                          onPress={() => {
+                            haptics.selection();
+                            goToSlide(idx);
+                          }}
+                          style={[styles.dot, active && styles.dotActive]}
+                          hitSlop={touchTarget.hitSlopSm}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Chuyển tới Snap số ${idx + 1}`}
+                        />
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
             ) : null}
 
             <View style={styles.modalAmountRow}>
-              <Text style={styles.modalAmountLabel}>Tổng chi trong ngày</Text>
+              <Text style={[styles.modalAmountLabel, tabularNums]}>
+                Tổng chi ({selectedDay?.Count || dayItems.length} khoản)
+              </Text>
               <Text style={[styles.modalAmountValue, tabularNums]}>
                 {formatCurrency(selectedDay?.TotalAmount || 0, selectedDay?.Currency)}
               </Text>
-            </View>
-
-            <Text style={styles.modalSubLabel}>
-              Danh sách món ăn ({selectedDay?.Count || 0} khoản)
-            </Text>
-            <View style={styles.foodList}>
-              {selectedDay?.FoodNames && selectedDay.FoodNames.length > 0 ? (
-                selectedDay.FoodNames.map((food, idx) => (
-                  <View key={`${food}-${idx}`} style={styles.foodChip}>
-                    <UtensilsCrossed color={colors.primary} size={13} />
-                    <Text style={styles.foodChipText}>{food}</Text>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.noFoodText}>Khoản chi tiêu không có tên món cụ thể.</Text>
-              )}
             </View>
 
             {onViewDayExpenses && selectedDay ? (
@@ -375,11 +642,136 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: -10,
   },
-  modalPhoto: {
-    width: '100%',
-    height: 180,
-    borderRadius: radii.md,
+  carouselSection: {
     marginBottom: spacing.base,
+  },
+  carouselContainer: {
+    width: '100%',
+    height: 214,
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    position: 'relative',
+  },
+  carouselSlide: {
+    height: 214,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  carouselImage: {
+    width: '100%',
+    height: '100%',
+  },
+  carouselPlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingBottom: 36,
+    backgroundColor: colors.surfaceLight,
+  },
+  placeholderTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  placeholderSub: {
+    color: colors.textMuted,
+    fontSize: 12,
+  },
+  slideOverlayBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: 'rgba(12, 12, 15, 0.78)',
+  },
+  slideOverlayLeft: {
+    flex: 1,
+    gap: 2,
+  },
+  slideFoodTitle: {
+    color: colors.text,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  slideSubMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  slideSubText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  slideAmountText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  counterBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(12, 12, 15, 0.74)',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+  },
+  counterBadgeText: {
+    color: colors.text,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  navArrowBtn: {
+    position: 'absolute',
+    top: '42%',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(12, 12, 15, 0.68)',
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navArrowLeft: {
+    left: 8,
+  },
+  navArrowRight: {
+    right: 8,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.borderStrong,
+  },
+  dotActive: {
+    width: 18,
+    backgroundColor: colors.primary,
   },
   modalAmountRow: {
     flexDirection: 'row',
@@ -388,7 +780,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceLight,
     borderRadius: radii.md,
     padding: spacing.md,
-    marginBottom: spacing.base,
   },
   modalAmountLabel: {
     color: colors.textSecondary,
@@ -399,37 +790,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 18,
     fontWeight: '800',
-  },
-  modalSubLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: spacing.sm,
-  },
-  foodList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  foodChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-  },
-  foodChipText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  noFoodText: {
-    color: colors.textMuted,
-    fontSize: 13,
   },
   modalViewAllBtn: {
     marginTop: spacing.base,
