@@ -4,6 +4,7 @@ export enum PrivacyLevel {
   Public = 0,
   Friends = 1,
   Private = 2,
+  SpecificFriends = 3,
 }
 
 export enum ReactionType {
@@ -42,6 +43,7 @@ export interface PostDetailVModel {
   Latitude?: number;
   Longitude?: number;
   Privacy: PrivacyLevel;
+  RecipientUserIds?: string[];
   IsPinned: boolean;
   CreatedDate?: string;
   Author: UserSummary;
@@ -86,6 +88,7 @@ export interface PostCreateRequest {
   Longitude?: number;
   MediaFileIds: number[];
   Privacy?: PrivacyLevel;
+  RecipientUserIds?: string[];
   IsExpense?: boolean;
   Amount?: number;
   Currency?: string;
@@ -101,6 +104,7 @@ export interface PostUpdateRequest {
   Latitude?: number;
   Longitude?: number;
   Privacy: PrivacyLevel;
+  RecipientUserIds?: string[];
   IsPinned: boolean;
   IsExpense: boolean;
   Amount?: number;

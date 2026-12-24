@@ -13,11 +13,11 @@ import {
   Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { X, Camera, MapPin, Lock } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
+import { SnapGalleryModal, PickedGalleryPhoto } from '../common/SnapGalleryModal';
 import { UserProfileVModel } from '../../types/user.types';
 import { MeVModel } from '../../types/auth.types';
 import { userApi } from '../../api/userApi';
@@ -49,6 +49,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [pickedAvatarUri, setPickedAvatarUri] = useState<string | null>(null);
   const [pickedAvatarName, setPickedAvatarName] = useState('avatar.jpg');
   const [pickedAvatarMime, setPickedAvatarMime] = useState('image/jpeg');
+  const [showGalleryModal, setShowGalleryModal] = useState(false);
 
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -70,25 +71,15 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     }
   }, [visible, profile, fallbackUser]);
 
-  const handlePickAvatar = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Cấp quyền', 'Vui lòng cấp quyền thư viện ảnh để đổi ảnh đại diện.');
-      return;
-    }
+  const handlePickAvatar = () => {
+    haptics.light();
+    setShowGalleryModal(true);
+  };
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets?.[0]?.uri) {
-      const asset = result.assets[0];
-      setPickedAvatarUri(asset.uri);
-      setPickedAvatarName(asset.fileName || 'avatar.jpg');
-      setPickedAvatarMime(asset.mimeType || 'image/jpeg');
-    }
+  const handleAvatarSelected = (photo: PickedGalleryPhoto) => {
+    setPickedAvatarUri(photo.uri);
+    setPickedAvatarName(photo.fileName || 'avatar.jpg');
+    setPickedAvatarMime(photo.mimeType || 'image/jpeg');
   };
 
   const handleSave = async () => {
@@ -273,6 +264,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
+
+      <SnapGalleryModal
+        visible={showGalleryModal}
+        cropSquare
+        title="Chọn ảnh đại diện"
+        onClose={() => setShowGalleryModal(false)}
+        onSelectPhoto={handleAvatarSelected}
+      />
     </Modal>
   );
 };

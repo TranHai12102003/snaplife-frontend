@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,8 +11,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  Animated,
 } from 'react-native';
-import { X, Users, Lock } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import {
   colors,
   commonStyles,
@@ -25,10 +26,15 @@ import {
 import { Button } from '../common/Button';
 import { CategoryIcon } from '../common/CategoryIcon';
 import { LocationPickerInput } from '../common/LocationPickerInput';
+import { AudiencePickerStrip } from './AudiencePickerStrip';
 import { PostDetailVModel, PrivacyLevel } from '../../types/post.types';
 import { postApi } from '../../api/postApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
 import { formatNumericInput } from '../../utils/formatters';
+import {
+  DEFAULT_CAPTION_MAX_WIDTH,
+  fitCaptionToSingleLine,
+} from '../../utils/captionWidth';
 import { haptics } from '../../utils/haptics';
 
 interface EditPostModalProps {
@@ -59,22 +65,63 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
   const [privacy, setPrivacy] = useState<PrivacyLevel>(PrivacyLevel.Friends);
+  const [recipientUserIds, setRecipientUserIds] = useState<string[]>([]);
   const [isExpense, setIsExpense] = useState(false);
   const [amountRaw, setAmountRaw] = useState('');
   const [foodName, setFoodName] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [captionLimitWarning, setCaptionLimitWarning] = useState(false);
+
+  const captionShakeX = useRef(new Animated.Value(0)).current;
+  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+    };
+  }, []);
+
+  const triggerCaptionLimitShake = () => {
+    haptics.medium();
+    setCaptionLimitWarning(true);
+    if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
+    warningTimerRef.current = setTimeout(() => setCaptionLimitWarning(false), 260);
+
+    captionShakeX.stopAnimation();
+    captionShakeX.setValue(0);
+    Animated.sequence([
+      Animated.timing(captionShakeX, { toValue: -7, duration: 42, useNativeDriver: true }),
+      Animated.timing(captionShakeX, { toValue: 7, duration: 42, useNativeDriver: true }),
+      Animated.timing(captionShakeX, { toValue: -5, duration: 40, useNativeDriver: true }),
+      Animated.timing(captionShakeX, { toValue: 5, duration: 40, useNativeDriver: true }),
+      Animated.timing(captionShakeX, { toValue: 0, duration: 46, useNativeDriver: true }),
+    ]).start();
+  };
+
+  const handleCaptionChange = (raw: string) => {
+    const { text, exceeded } = fitCaptionToSingleLine(raw, DEFAULT_CAPTION_MAX_WIDTH, 14);
+    if (exceeded) {
+      triggerCaptionLimitShake();
+    }
+    setContent(text);
+  };
 
   useEffect(() => {
     if (visible) {
       if (categories.length === 0) fetchCategories();
       if (post) {
-        setContent(post.Content || '');
+        setContent(
+          fitCaptionToSingleLine(post.Content || '', DEFAULT_CAPTION_MAX_WIDTH, 14).text
+        );
         setLocationName(post.LocationName || '');
         setLatitude(post.Latitude);
         setLongitude(post.Longitude);
         setPrivacy(post.Privacy ?? PrivacyLevel.Friends);
+        setRecipientUserIds(
+          Array.isArray(post.RecipientUserIds) ? post.RecipientUserIds : []
+        );
         setIsExpense(Boolean(post.IsExpense));
         setAmountRaw(post.Amount ? String(Math.round(post.Amount)) : '');
         setFoodName(post.FoodName || '');
@@ -88,6 +135,11 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
 
   const handleSave = async () => {
     if (!post) return;
+    if (privacy === PrivacyLevel.SpecificFriends && recipientUserIds.length === 0) {
+      setErrorMsg('Vui lòng chọn ít nhất một người bạn để chia sẻ.');
+      return;
+    }
+
     setErrorMsg('');
     setIsSaving(true);
 
@@ -96,13 +148,21 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
       const trimmedLocation = locationName.trim() || undefined;
       const finalLat = trimmedLocation ? latitude : undefined;
       const finalLng = trimmedLocation ? longitude : undefined;
+      const trimmedCaption = fitCaptionToSingleLine(
+        content,
+        DEFAULT_CAPTION_MAX_WIDTH,
+        14
+      ).text.trim();
+      const nextRecipients =
+        privacy === PrivacyLevel.SpecificFriends ? recipientUserIds : undefined;
 
       const res = await postApi.updatePost(post.Id, {
-        Content: content.trim() || undefined,
+        Content: trimmedCaption || undefined,
         LocationName: trimmedLocation,
         Latitude: finalLat,
         Longitude: finalLng,
         Privacy: privacy,
+        RecipientUserIds: nextRecipients,
         IsPinned: post.IsPinned,
         IsExpense: isExpense,
         Amount: finalAmount,
@@ -117,11 +177,12 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
         const matchedCat = categories.find((c) => c.Id === selectedCategoryId);
         const mergedPost: PostDetailVModel = {
           ...post,
-          Content: content.trim() || undefined,
+          Content: trimmedCaption || undefined,
           LocationName: trimmedLocation,
           Latitude: finalLat,
           Longitude: finalLng,
           Privacy: privacy,
+          RecipientUserIds: nextRecipients,
           IsExpense: isExpense,
           Amount: finalAmount,
           FoodName: isExpense ? foodName.trim() || undefined : undefined,
@@ -182,63 +243,44 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
               </View>
             ) : null}
 
-            {/* Privacy */}
-            <Text style={styles.label}>Phạm vi chia sẻ</Text>
-            <View style={styles.audienceRow}>
-              <TouchableOpacity
-                style={[
-                  styles.audiencePill,
-                  privacy === PrivacyLevel.Friends && styles.audiencePillActive,
-                ]}
-                onPress={() => setPrivacy(PrivacyLevel.Friends)}
-              >
-                <Users
-                  color={privacy === PrivacyLevel.Friends ? colors.primary : colors.textSecondary}
-                  size={16}
-                />
-                <Text
-                  style={[
-                    styles.audienceText,
-                    privacy === PrivacyLevel.Friends && styles.audienceTextActive,
-                  ]}
-                >
-                  Tất cả bạn bè
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.audiencePill,
-                  privacy === PrivacyLevel.Private && styles.audiencePillActive,
-                ]}
-                onPress={() => setPrivacy(PrivacyLevel.Private)}
-              >
-                <Lock
-                  color={privacy === PrivacyLevel.Private ? colors.primary : colors.textSecondary}
-                  size={16}
-                />
-                <Text
-                  style={[
-                    styles.audienceText,
-                    privacy === PrivacyLevel.Private && styles.audienceTextActive,
-                  ]}
-                >
-                  Chỉ mình tôi
-                </Text>
-              </TouchableOpacity>
+            {/* Privacy / Specific Friends Audience Strip */}
+            <Text style={styles.label}>
+              Phạm vi chia sẻ
+              {privacy === PrivacyLevel.SpecificFriends && recipientUserIds.length > 0
+                ? ` (${recipientUserIds.length} bạn bè)`
+                : ''}
+            </Text>
+            <View style={styles.audienceStripBox}>
+              <AudiencePickerStrip
+                compact
+                privacy={privacy}
+                recipientUserIds={recipientUserIds}
+                onChange={(next) => {
+                  setPrivacy(next.privacy);
+                  setRecipientUserIds(next.recipientUserIds);
+                }}
+              />
             </View>
 
-            {/* Caption */}
+            {/* Single-Line Caption (width-limited with shake feedback) */}
             <Text style={styles.label}>Cảm nghĩ / Caption</Text>
-            <TextInput
-              value={content}
-              onChangeText={setContent}
-              placeholder="Cập nhật cảm nghĩ..."
-              placeholderTextColor={colors.textMuted}
-              multiline
-              maxLength={1000}
-              style={styles.multilineInput}
-            />
+            <Animated.View style={{ transform: [{ translateX: captionShakeX }] }}>
+              <TextInput
+                value={content}
+                onChangeText={handleCaptionChange}
+                placeholder="Thêm một tin nhắn ngắn..."
+                placeholderTextColor={colors.textMuted}
+                multiline={false}
+                numberOfLines={1}
+                scrollEnabled={false}
+                blurOnSubmit
+                returnKeyType="done"
+                style={[
+                  styles.singleLineCaptionInput,
+                  captionLimitWarning && styles.singleLineCaptionInputWarning,
+                ]}
+              />
+            </Animated.View>
 
             {/* Location */}
             <Text style={styles.label}>Địa điểm / Quán ăn</Text>
@@ -343,13 +385,6 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
                     );
                   })}
                 </ScrollView>
-
-                <View style={styles.personalNoteRow}>
-                  <Lock color={colors.textSecondary} size={14} />
-                  <Text style={styles.personalNoteText}>
-                    Thông tin chi tiêu chỉ hiển thị riêng với bạn trong tab Chi tiêu.
-                  </Text>
-                </View>
               </View>
             ) : null}
 
@@ -425,47 +460,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 8,
   },
-  audienceRow: {
-    flexDirection: 'row',
-    gap: 8,
+  audienceStripBox: {
     marginBottom: spacing.base,
   },
-  audiencePill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    minHeight: 42,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  audiencePillActive: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
-  },
-  audienceText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  audienceTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  multilineInput: {
+  singleLineCaptionInput: {
     backgroundColor: colors.surfaceLight,
     borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 12,
+    paddingHorizontal: 14,
+    height: 48,
     color: colors.text,
     fontSize: 14,
-    minHeight: 68,
-    textAlignVertical: 'top',
     marginBottom: spacing.base,
+  },
+  singleLineCaptionInputWarning: {
+    borderColor: colors.primary,
   },
   iconInputWrap: {
     flexDirection: 'row',
@@ -589,23 +599,5 @@ const styles = StyleSheet.create({
   catTextActive: {
     color: colors.primary,
     fontWeight: '700',
-  },
-  personalNoteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: spacing.md,
-  },
-  personalNoteText: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontSize: 12.5,
-    lineHeight: 17,
   },
 });
