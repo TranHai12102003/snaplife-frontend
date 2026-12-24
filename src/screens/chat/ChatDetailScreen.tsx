@@ -17,7 +17,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import {
   ChevronLeft,
   ArrowUp,
@@ -33,6 +32,10 @@ import { ChatMessageVModel } from '../../types/chat.types';
 import { UserSummaryVModel } from '../../types/user.types';
 import { useChatStore } from '../../stores/useChatStore';
 import { SnapReplyBubble } from '../../components/chat/SnapReplyBubble';
+import {
+  SnapGalleryModal,
+  PickedGalleryPhoto,
+} from '../../components/common/SnapGalleryModal';
 import {
   sendTypingIndicator,
   subscribeChatRealtimeEvents,
@@ -106,6 +109,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [showGalleryModal, setShowGalleryModal] = useState(false);
   const [fullscreenImageUrl, setFullscreenImageUrl] = useState<string | null>(null);
   const [isOtherTyping, setIsOtherTyping] = useState(false);
 
@@ -314,29 +318,21 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
     }
   };
 
-  const handlePickAndSendImage = async () => {
+  const handlePickAndSendImage = () => {
+    if (isUploadingImage || !canSendMessage) return;
+    haptics.light();
+    setShowGalleryModal(true);
+  };
+
+  const handleGalleryPhotoSelected = async (photo: PickedGalleryPhoto) => {
     if (isUploadingImage || !canSendMessage) return;
 
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Cấp quyền', 'Vui lòng cấp quyền thư viện ảnh để gửi hình.');
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-
-    if (result.canceled || !result.assets?.[0]?.uri) return;
-
-    const asset = result.assets[0];
     setIsUploadingImage(true);
     try {
       const uploaded = await mediaApi.uploadFile(
-        asset.uri,
-        asset.fileName || 'chat.jpg',
-        asset.mimeType || 'image/jpeg',
+        photo.uri,
+        photo.fileName || 'chat.jpg',
+        photo.mimeType || 'image/jpeg',
         'chat'
       );
 
@@ -731,6 +727,14 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
           ) : null}
         </View>
       </Modal>
+
+      <SnapGalleryModal
+        visible={showGalleryModal}
+        cropSquare={false}
+        title="Gửi ảnh"
+        onClose={() => setShowGalleryModal(false)}
+        onSelectPhoto={handleGalleryPhotoSelected}
+      />
     </SafeAreaView>
   );
 };

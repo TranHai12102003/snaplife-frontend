@@ -428,13 +428,14 @@ const PostCardComponent: React.FC<PostCardProps> = ({
 
   // Locket-style single-post full-viewport layout
   if (variant === 'locket') {
-    const fullWidth = Math.min(windowWidth - 20, 440);
+    const fullWidth = Math.min(windowWidth - 10, 460);
+    const dockWidth = Math.max(240, fullWidth - 16);
     const hasSubMeta = Boolean(
       post.LocationName || post.Privacy === PrivacyLevel.Private || (post.IsPinned && post.IsOwner)
     );
     const verticalChrome = hasSubMeta ? 182 : 158;
     const availablePhotoHeight = viewportHeight
-      ? Math.max(250, viewportHeight - verticalChrome)
+      ? Math.max(260, viewportHeight - verticalChrome)
       : fullWidth;
     const photoSize = Math.min(fullWidth, availablePhotoHeight);
     const webGlassStyle =
@@ -540,21 +541,20 @@ const PostCardComponent: React.FC<PostCardProps> = ({
               </View>
             ) : null}
 
-            {/* Bottom Overlay: ONLY Centered Caption Pill — photo stays completely clean */}
+            {/* Bottom Overlay: ONLY Centered Single-Line Caption Pill (Locket style) */}
             {post.Content ? (
               <View style={styles.locketBottomOverlay} pointerEvents="box-none">
-                <TouchableOpacity
-                  activeOpacity={0.9}
-                  onPress={() => setIsCaptionExpanded((v) => !v)}
-                  style={[styles.locketCaptionPill, webGlassStyle]}
-                >
+                <View style={[styles.locketCaptionPill, webGlassStyle]}>
                   <Text
                     style={styles.locketCaptionText}
-                    numberOfLines={isCaptionExpanded ? 5 : 2}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}
+                    ellipsizeMode="tail"
                   >
                     {post.Content}
                   </Text>
-                </TouchableOpacity>
+                </View>
               </View>
             ) : null}
           </View>
@@ -609,7 +609,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
           </View>
 
           {/* Bottom Dock: Owner -> Activity Pill | Friend -> Full-Width Unified Reply & Quick-React Pill */}
-          <View style={[styles.locketBottomDock, { width: fullWidth }]}>
+          <View style={[styles.locketBottomDock, { width: dockWidth }]}>
           {post.IsOwner ? (
             <TouchableOpacity
               style={[
@@ -1372,7 +1372,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 5,
     overflow: 'visible',
     zIndex: 1,
   },
@@ -1382,7 +1382,7 @@ const styles = StyleSheet.create({
     overflow: 'visible',
   },
   locketPhotoFrame: {
-    borderRadius: 38,
+    borderRadius: 42,
     overflow: 'hidden',
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -1439,25 +1439,25 @@ const styles = StyleSheet.create({
   },
   locketBottomOverlay: {
     position: 'absolute',
-    bottom: 14,
-    left: 14,
-    right: 14,
+    bottom: 16,
+    left: 12,
+    right: 12,
     alignItems: 'center',
   },
   locketCaptionPill: {
     alignSelf: 'center',
     maxWidth: '94%',
-    backgroundColor: 'rgba(12, 12, 15, 0.56)',
+    backgroundColor: 'rgba(12, 12, 15, 0.58)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
-    borderRadius: 20,
+    borderRadius: radii.pill,
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
   locketCaptionText: {
     color: colors.text,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 19,
     fontWeight: '600',
     textAlign: 'center',
   },

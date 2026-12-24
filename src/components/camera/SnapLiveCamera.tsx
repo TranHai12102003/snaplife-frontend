@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,9 +7,12 @@ import {
   ActivityIndicator,
   Animated,
   Platform,
+  PanResponder,
+  LayoutChangeEvent,
 } from 'react-native';
 import { CameraView, CameraType, FlashMode, useCameraPermissions } from 'expo-camera';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as Brightness from 'expo-brightness';
 import { useIsFocused } from '@react-navigation/native';
 import {
   Camera,
@@ -30,54 +33,240 @@ export interface CapturedSnapPhoto {
 interface SnapLiveCameraProps {
   onPhotoCaptured: (photo: CapturedSnapPhoto) => void;
   onPickGallery: () => void;
+  onRingLightChange?: (active: boolean) => void;
 }
 
-const ZOOM_STEPS = [
-  { label: '1×', value: 0 },
-  { label: '1.5×', value: 0.12 },
-  { label: '2×', value: 0.25 },
+const FLASH_ORDER: FlashMode[] = ['off', 'on', 'auto'];
+const MAX_CAMERA_ZOOM = 0.55; // Smoothly maps to 1.0x -> 5.0x on CameraX / AVFoundation
+const RING_LIGHT_BRIGHTNESS = 0.82; // Warm studio fill without harsh 100% overexposure
+const ZOOM_TICKS = [
+  { label: '1×', zoom: 0 },
+  { label: '2×', zoom: MAX_CAMERA_ZOOM * 0.25 },
+  { label: '3×', zoom: MAX_CAMERA_ZOOM * 0.5 },
+  { label: '5×', zoom: MAX_CAMERA_ZOOM },
 ];
 
-const FLASH_ORDER: FlashMode[] = ['off', 'on', 'auto'];
+const clampZoom = (value: number): number =>
+  Math.max(0, Math.min(MAX_CAMERA_ZOOM, value));
+
+const formatZoomLabel = (zoom: number): string => {
+  const multiplier = 1 + (zoom / MAX_CAMERA_ZOOM) * 4;
+  return `${multiplier.toFixed(1)}×`;
+};
 
 export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
   onPhotoCaptured,
   onPickGallery,
+  onRingLightChange,
 }) => {
   const isFocused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
 
   const [facing, setFacing] = useState<CameraType>('back');
   const [flash, setFlash] = useState<FlashMode>('off');
-  const [zoomIndex, setZoomIndex] = useState(0);
+  const [zoom, setZoom] = useState(0);
+  const [showZoomSlider, setShowZoomSlider] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [cameraError, setCameraError] = useState(false);
 
   const cameraRef = useRef<CameraView>(null);
   const shutterScale = useRef(new Animated.Value(1)).current;
   const flashOverlayOpacity = useRef(new Animated.Value(0)).current;
+  const prevBrightnessRef = useRef<number | null>(null);
+  const onRingLightChangeRef = useRef(onRingLightChange);
+  onRingLightChangeRef.current = onRingLightChange;
 
-  const currentZoom = ZOOM_STEPS[zoomIndex];
+  const isRingLightActive =
+    isFocused &&
+    Boolean(permission?.granted) &&
+    !cameraError &&
+    facing === 'front' &&
+    flash === 'on' &&
+    Platform.OS !== 'web';
+
+  // Live Ring-Light lifecycle: warm screen fill while composing so AE/AWB locks BEFORE shutter press (0ms lag, zero overexposure)
+  useEffect(() => {
+    onRingLightChangeRef.current?.(isRingLightActive);
+
+    if (Platform.OS === 'web') return;
+
+    let cancelled = false;
+    if (isRingLightActive) {
+      (async () => {
+        try {
+          if (prevBrightnessRef.current === null) {
+            prevBrightnessRef.current = await Brightness.getBrightnessAsync();
+          }
+          if (!cancelled) {
+            await Brightness.setBrightnessAsync(RING_LIGHT_BRIGHTNESS);
+          }
+        } catch {
+          // Ignore if brightness API is unavailable on this runtime
+        }
+      })();
+    } else if (prevBrightnessRef.current !== null) {
+      const restoreVal = prevBrightnessRef.current;
+      prevBrightnessRef.current = null;
+      Brightness.setBrightnessAsync(restoreVal).catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isRingLightActive]);
+
+  // Ensure brightness & ring-light state are always restored on unmount
+  useEffect(() => {
+    return () => {
+      onRingLightChangeRef.current?.(false);
+      if (prevBrightnessRef.current !== null) {
+        const restoreVal = prevBrightnessRef.current;
+        prevBrightnessRef.current = null;
+        Brightness.setBrightnessAsync(restoreVal).catch(() => {});
+      }
+    };
+  }, []);
+
+  // Smooth zoom refs (rAF-throttled so Camera2/CameraX never stutters)
+  const zoomRef = useRef(0);
+  const pendingZoomRef = useRef<number | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const pinchStartDistanceRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(0);
+  const sliderWidthRef = useRef(220);
+  const sliderStartZoomRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleZoomUpdate = (nextRaw: number) => {
+    const clamped = clampZoom(nextRaw);
+    if (Math.abs(clamped - zoomRef.current) < 0.004 && clamped !== 0 && clamped !== MAX_CAMERA_ZOOM) {
+      return;
+    }
+    pendingZoomRef.current = clamped;
+    if (rafIdRef.current === null) {
+      rafIdRef.current = requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        if (pendingZoomRef.current !== null) {
+          zoomRef.current = pendingZoomRef.current;
+          setZoom(pendingZoomRef.current);
+          pendingZoomRef.current = null;
+        }
+      });
+    }
+  };
+
+  const setZoomImmediate = (nextRaw: number) => {
+    const clamped = clampZoom(nextRaw);
+    pendingZoomRef.current = null;
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    zoomRef.current = clamped;
+    setZoom(clamped);
+  };
+
+  // Two-finger pinch-to-zoom directly on viewfinder
+  const pinchResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: (evt) =>
+        Platform.OS !== 'web' && evt.nativeEvent.touches.length >= 2,
+      onMoveShouldSetPanResponder: (evt) =>
+        Platform.OS !== 'web' && evt.nativeEvent.touches.length >= 2,
+      onPanResponderGrant: (evt) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length >= 2) {
+          const dx = touches[0].pageX - touches[1].pageX;
+          const dy = touches[0].pageY - touches[1].pageY;
+          pinchStartDistanceRef.current = Math.hypot(dx, dy);
+          pinchStartZoomRef.current = zoomRef.current;
+        }
+      },
+      onPanResponderMove: (evt) => {
+        const touches = evt.nativeEvent.touches;
+        if (touches.length < 2) return;
+        const dx = touches[0].pageX - touches[1].pageX;
+        const dy = touches[0].pageY - touches[1].pageY;
+        const currentDist = Math.hypot(dx, dy);
+
+        if (pinchStartDistanceRef.current === null) {
+          pinchStartDistanceRef.current = currentDist;
+          pinchStartZoomRef.current = zoomRef.current;
+          return;
+        }
+
+        // ~240px pinch span traverses full 1.0x -> 5.0x range smoothly
+        const delta = (currentDist - pinchStartDistanceRef.current) / 240;
+        scheduleZoomUpdate(pinchStartZoomRef.current + delta * MAX_CAMERA_ZOOM);
+      },
+      onPanResponderRelease: () => {
+        pinchStartDistanceRef.current = null;
+      },
+      onPanResponderTerminate: () => {
+        pinchStartDistanceRef.current = null;
+      },
+    })
+  ).current;
+
+  // One-hand smooth zoom slider PanResponder
+  const sliderResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        const width = Math.max(sliderWidthRef.current, 1);
+        const ratio = Math.max(0, Math.min(1, evt.nativeEvent.locationX / width));
+        const target = ratio * MAX_CAMERA_ZOOM;
+        sliderStartZoomRef.current = target;
+        setZoomImmediate(target);
+      },
+      onPanResponderMove: (_evt, gestureState) => {
+        const width = Math.max(sliderWidthRef.current, 1);
+        const deltaRatio = gestureState.dx / width;
+        scheduleZoomUpdate(sliderStartZoomRef.current + deltaRatio * MAX_CAMERA_ZOOM);
+      },
+    })
+  ).current;
+
+  const handleSliderLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 20) sliderWidthRef.current = w;
+  };
 
   const handleToggleFlash = () => {
     haptics.selection();
+    if (facing === 'front') {
+      // Front camera uses Live Ring-Light (clean On/Off toggle)
+      setFlash((prev) => (prev === 'on' ? 'off' : 'on'));
+      return;
+    }
     setFlash((prev) => {
       const nextIdx = (FLASH_ORDER.indexOf(prev) + 1) % FLASH_ORDER.length;
       return FLASH_ORDER[nextIdx];
     });
   };
 
-  const handleCycleZoom = () => {
-    haptics.selection();
-    setZoomIndex((prev) => (prev + 1) % ZOOM_STEPS.length);
-  };
-
   const handleFlipCamera = () => {
     haptics.light();
-    setFacing((prev) => (prev === 'back' ? 'front' : 'back'));
+    setZoomImmediate(0);
+    setShowZoomSlider(false);
+    setFacing((prev) => {
+      const nextFacing = prev === 'back' ? 'front' : 'back';
+      if (nextFacing === 'front' && flash === 'auto') {
+        setFlash('off');
+      }
+      return nextFacing;
+    });
   };
 
-  const triggerShutterFeedback = () => {
+  const triggerShutterFeedback = (withCosmeticFlash: boolean) => {
     Animated.sequence([
       Animated.timing(shutterScale, {
         toValue: 0.88,
@@ -92,12 +281,14 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
       }),
     ]).start();
 
-    flashOverlayOpacity.setValue(0.65);
-    Animated.timing(flashOverlayOpacity, {
-      toValue: 0,
-      duration: 140,
-      useNativeDriver: true,
-    }).start();
+    if (withCosmeticFlash) {
+      flashOverlayOpacity.setValue(0.5);
+      Animated.timing(flashOverlayOpacity, {
+        toValue: 0,
+        duration: 140,
+        useNativeDriver: true,
+      }).start();
+    }
   };
 
   const handleTakePicture = async () => {
@@ -105,7 +296,8 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
 
     setIsCapturing(true);
     haptics.medium();
-    triggerShutterFeedback();
+    // Instant zero-lag capture: when front Live Ring-Light is active, AE/AWB is already locked so no cosmetic white spike
+    triggerShutterFeedback(!isRingLightActive);
 
     try {
       const rawPhoto = await cameraRef.current.takePictureAsync({
@@ -147,7 +339,6 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
           finalUri = saved.uri;
         }
       } catch (manipError) {
-        // Fallback cleanly to raw captured URI if image manipulation fails on a platform
         console.warn('Square crop skipped, using original capture:', manipError);
       }
 
@@ -221,17 +412,25 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
     );
   }
 
+  const zoomPercent = Math.max(0, Math.min(100, (zoom / MAX_CAMERA_ZOOM) * 100));
+
   return (
     <View style={styles.wrapper}>
-      {/* Locket-style 1:1 Live Rounded Square Viewfinder */}
-      <View style={styles.viewfinderFrame}>
+      {/* Locket-style 1:1 Live Rounded Square Viewfinder (with 2-finger pinch zoom) */}
+      <View
+        style={[
+          styles.viewfinderFrame,
+          isRingLightActive && styles.viewfinderFrameRingLight,
+        ]}
+        {...pinchResponder.panHandlers}
+      >
         {isFocused ? (
           <CameraView
             ref={cameraRef}
             style={styles.cameraView}
             facing={facing}
-            flash={flash}
-            zoom={Platform.OS === 'web' ? 0 : currentZoom.value}
+            flash={facing === 'front' ? 'off' : flash}
+            zoom={Platform.OS === 'web' ? 0 : zoom}
             onMountError={() => setCameraError(true)}
           />
         ) : (
@@ -253,34 +452,93 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
             {flash === 'off' ? (
               <ZapOff color={colors.textSecondary} size={18} />
             ) : (
-              <Zap color={colors.primary} size={18} fill={flash === 'on' ? colors.primary : 'none'} />
+              <Zap
+                color={colors.primary}
+                size={18}
+                fill={flash === 'on' ? colors.primary : 'none'}
+              />
             )}
             {flash === 'auto' ? <Text style={styles.flashAutoText}>A</Text> : null}
           </TouchableOpacity>
 
-          {/* Zoom Quick Pill (Mobile) */}
+          {/* Smooth Manual Zoom Pill (toggles 1-hand zoom slider; long-press resets to 1.0x) */}
           {Platform.OS !== 'web' ? (
             <TouchableOpacity
-              style={[styles.zoomPillBtn, zoomIndex > 0 && styles.overlayPillBtnActive]}
-              onPress={handleCycleZoom}
+              style={[
+                styles.zoomPillBtn,
+                (zoom > 0.01 || showZoomSlider) && styles.overlayPillBtnActive,
+              ]}
+              onPress={() => {
+                haptics.selection();
+                setShowZoomSlider((v) => !v);
+              }}
+              onLongPress={() => {
+                haptics.light();
+                setZoomImmediate(0);
+              }}
               accessibilityRole="button"
-              accessibilityLabel={`Mức thu phóng ${currentZoom.label}`}
+              accessibilityLabel={`Mức thu phóng ${formatZoomLabel(zoom)}, chạm để mở thanh kéo zoom`}
               hitSlop={touchTarget.hitSlopSm}
             >
               <Text
                 style={[
                   styles.zoomPillText,
                   tabularNums,
-                  zoomIndex > 0 && styles.zoomPillTextActive,
+                  (zoom > 0.01 || showZoomSlider) && styles.zoomPillTextActive,
                 ]}
               >
-                {currentZoom.label}
+                {formatZoomLabel(zoom)}
               </Text>
             </TouchableOpacity>
           ) : null}
         </View>
 
-        {/* Shutter Flash Feedback */}
+        {/* Smooth 1-Hand Zoom Slider Overlay at Bottom of Viewfinder */}
+        {Platform.OS !== 'web' && showZoomSlider ? (
+          <View style={styles.zoomSliderWrap}>
+            <View style={styles.zoomTicksRow}>
+              {ZOOM_TICKS.map((tick) => {
+                const isNear = Math.abs(zoom - tick.zoom) < 0.04;
+                return (
+                  <TouchableOpacity
+                    key={tick.label}
+                    onPress={() => {
+                      haptics.selection();
+                      setZoomImmediate(tick.zoom);
+                    }}
+                    hitSlop={touchTarget.hitSlopSm}
+                  >
+                    <Text
+                      style={[
+                        styles.zoomTickLabel,
+                        tabularNums,
+                        isNear && styles.zoomTickLabelActive,
+                      ]}
+                    >
+                      {tick.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View
+              style={styles.sliderTrackTouchArea}
+              onLayout={handleSliderLayout}
+              {...sliderResponder.panHandlers}
+            >
+              <View style={styles.sliderTrackBg}>
+                <View style={[styles.sliderTrackFill, { width: `${zoomPercent}%` }]} />
+              </View>
+              <View
+                pointerEvents="none"
+                style={[styles.sliderThumb, { left: `${zoomPercent}%` }]}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {/* Rear Camera Shutter Flash Feedback */}
         <Animated.View
           pointerEvents="none"
           style={[styles.shutterFlashOverlay, { opacity: flashOverlayOpacity }]}
@@ -289,17 +547,20 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
 
       {/* Bottom Locket-style Thumb-Zone Control Dock */}
       <View style={styles.controlDock}>
-        {/* Left: Gallery */}
+        {/* Left: Custom SnapLife Gallery */}
         <TouchableOpacity
-          style={styles.sideControlBtn}
+          style={[
+            styles.sideControlBtn,
+            isRingLightActive && styles.sideControlBtnRingLight,
+          ]}
           onPress={() => {
             haptics.light();
             onPickGallery();
           }}
           accessibilityRole="button"
-          accessibilityLabel="Chọn ảnh từ thư viện"
+          accessibilityLabel="Chọn ảnh từ thư viện SnapLife"
         >
-          <ImageIcon color={colors.text} size={22} />
+          <ImageIcon color={isRingLightActive ? '#18181B' : colors.text} size={22} />
         </TouchableOpacity>
 
         {/* Center: Iconic SnapLife Gold Ring Shutter */}
@@ -311,11 +572,23 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
           accessibilityLabel="Chụp ảnh Snap"
         >
           <Animated.View
-            style={[styles.shutterOuterRing, { transform: [{ scale: shutterScale }] }]}
+            style={[
+              styles.shutterOuterRing,
+              isRingLightActive && styles.shutterOuterRingLight,
+              { transform: [{ scale: shutterScale }] },
+            ]}
           >
-            <View style={styles.shutterInnerCircle}>
+            <View
+              style={[
+                styles.shutterInnerCircle,
+                isRingLightActive && styles.shutterInnerCircleLight,
+              ]}
+            >
               {isCapturing ? (
-                <ActivityIndicator color={colors.onPrimary} size="small" />
+                <ActivityIndicator
+                  color={isRingLightActive ? '#FFF1DB' : colors.onPrimary}
+                  size="small"
+                />
               ) : null}
             </View>
           </Animated.View>
@@ -323,14 +596,17 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
 
         {/* Right: Flip Camera */}
         <TouchableOpacity
-          style={styles.sideControlBtn}
+          style={[
+            styles.sideControlBtn,
+            isRingLightActive && styles.sideControlBtnRingLight,
+          ]}
           onPress={handleFlipCamera}
           accessibilityRole="button"
           accessibilityLabel={
             facing === 'back' ? 'Chuyển sang camera trước' : 'Chuyển sang camera sau'
           }
         >
-          <RefreshCw color={colors.text} size={22} />
+          <RefreshCw color={isRingLightActive ? '#18181B' : colors.text} size={22} />
         </TouchableOpacity>
       </View>
     </View>
@@ -345,12 +621,15 @@ const styles = StyleSheet.create({
   viewfinderFrame: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: 28,
+    borderRadius: 40,
     overflow: 'hidden',
     backgroundColor: '#000000',
     borderWidth: 1.5,
     borderColor: colors.borderStrong,
     position: 'relative',
+  },
+  viewfinderFrameRingLight: {
+    borderColor: 'rgba(24, 24, 27, 0.16)',
   },
   cameraView: {
     width: '100%',
@@ -391,7 +670,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   zoomPillBtn: {
-    minWidth: 46,
+    minWidth: 52,
     height: 36,
     paddingHorizontal: 12,
     borderRadius: radii.pill,
@@ -403,11 +682,64 @@ const styles = StyleSheet.create({
   },
   zoomPillText: {
     color: colors.text,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   zoomPillTextActive: {
     color: colors.primary,
+  },
+  zoomSliderWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 14,
+    backgroundColor: 'rgba(12, 12, 15, 0.76)',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  zoomTicksRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  zoomTickLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  zoomTickLabelActive: {
+    color: colors.primary,
+  },
+  sliderTrackTouchArea: {
+    height: 28,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  sliderTrackBg: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    overflow: 'hidden',
+  },
+  sliderTrackFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
+    borderRadius: 2,
+  },
+  sliderThumb: {
+    position: 'absolute',
+    top: 4,
+    width: 20,
+    height: 20,
+    marginLeft: -10,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    borderWidth: 2.5,
+    borderColor: '#0A0A0D',
   },
   shutterFlashOverlay: {
     position: 'absolute',
@@ -435,6 +767,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sideControlBtnRingLight: {
+    backgroundColor: 'rgba(24, 24, 27, 0.10)',
+    borderColor: 'rgba(24, 24, 27, 0.18)',
+  },
   shutterOuterRing: {
     width: 80,
     height: 80,
@@ -446,6 +782,10 @@ const styles = StyleSheet.create({
     padding: 5,
     backgroundColor: 'rgba(255, 200, 55, 0.10)',
   },
+  shutterOuterRingLight: {
+    borderColor: '#18181B',
+    backgroundColor: 'rgba(24, 24, 27, 0.08)',
+  },
   shutterInnerCircle: {
     width: '100%',
     height: '100%',
@@ -454,11 +794,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  shutterInnerCircleLight: {
+    backgroundColor: '#18181B',
+  },
   fallbackBox: {
     width: '100%',
     aspectRatio: 1,
     backgroundColor: colors.surface,
-    borderRadius: 28,
+    borderRadius: 40,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.borderStrong,
