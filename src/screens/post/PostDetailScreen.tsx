@@ -23,10 +23,15 @@ import { useChatStore } from '../../stores/useChatStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 import { PostCard } from '../../components/feed/PostCard';
+import { QuickReplyModal } from '../../components/feed/QuickReplyModal';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
+import {
+  reactionTypeToEmoji,
+  resolvePostUserEmoji,
+} from '../../constants/reactions';
 import { formatCurrency } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
@@ -56,6 +61,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   const [showOwnerSheet, setShowOwnerSheet] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPhotoViewer, setShowPhotoViewer] = useState(false);
+  const [showQuickReply, setShowQuickReply] = useState(false);
   const [replyToast, setReplyToast] = useState<{
     message: string;
     conversationId?: number;
@@ -97,17 +103,28 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
               TopReactions: Array.isArray(payload.TopReactions)
                 ? payload.TopReactions
                 : curr.TopReactions,
+              TopReactionEmojis: Array.isArray(payload.TopReactionEmojis)
+                ? payload.TopReactionEmojis
+                : curr.TopReactionEmojis,
             };
           }
           return {
             ...curr,
             LikeCount: 0,
             TopReactions: [],
+            TopReactionEmojis: [],
             UserReaction: isSelfActor
               ? payload.IsReacted
                 ? payload.CurrentReaction ?? null
                 : null
               : curr.UserReaction,
+            UserReactionEmoji: isSelfActor
+              ? payload.IsReacted
+                ? payload.CurrentReactionEmoji ??
+                  reactionTypeToEmoji(payload.CurrentReaction) ??
+                  null
+                : null
+              : curr.UserReactionEmoji,
           };
         });
       },
@@ -115,28 +132,36 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     return unsubscribe;
   }, [postId, currentUserId]);
 
-  const handleReact = async (id: number, reactionType: ReactionType) => {
+  const handleReact = async (id: number, reactionType: ReactionType, emoji?: string) => {
     if (!post || post.IsOwner) return;
     const snapshot = post;
-    const isUnreacting = post.UserReaction === reactionType;
+    const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || '❤️';
+    const prevEmoji = resolvePostUserEmoji(post.UserReactionEmoji, post.UserReaction);
+    const isUnreacting = prevEmoji === targetEmoji;
 
     setPost({
       ...post,
       UserReaction: isUnreacting ? null : reactionType,
+      UserReactionEmoji: isUnreacting ? null : targetEmoji,
       LikeCount: 0,
       TopReactions: [],
+      TopReactionEmojis: [],
     });
 
     try {
-      const res = await postApi.reactToPost(id, reactionType);
+      const res = await postApi.reactToPost(id, reactionType, targetEmoji);
       if (res.IsSuccess) {
         setPost((curr) =>
           curr
             ? {
                 ...curr,
                 UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
+                UserReactionEmoji: res.IsReacted
+                  ? res.CurrentReactionEmoji ?? targetEmoji
+                  : null,
                 LikeCount: 0,
                 TopReactions: [],
+                TopReactionEmojis: [],
               }
             : null
         );
@@ -246,6 +271,7 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
               onReact={handleReact}
               onReactionPress={post.IsOwner ? () => setShowReactionList(true) : undefined}
               onQuickReply={handleQuickReply}
+              onOpenQuickReply={() => setShowQuickReply(true)}
               onOwnerMenuPress={() => setShowOwnerSheet(true)}
               onPhotoPress={() => setShowPhotoViewer(true)}
             />
@@ -299,6 +325,13 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         visible={showReactionList}
         postId={post?.Id ?? null}
         onClose={() => setShowReactionList(false)}
+      />
+
+      <QuickReplyModal
+        visible={showQuickReply}
+        post={post}
+        onClose={() => setShowQuickReply(false)}
+        onSubmit={handleQuickReply}
       />
 
       {replyToast ? (

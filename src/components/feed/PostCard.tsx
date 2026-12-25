@@ -32,13 +32,22 @@ import { colors, commonStyles, radii, spacing, tabularNums, touchTarget } from '
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { getLocalPostPreview } from '../../utils/localMediaCache';
 import { ReactionPickerBar, ReactionBarLayout } from './ReactionPickerBar';
+import { EmojiPickerModal } from './EmojiPickerModal';
 import { EmojiBurstOverlay, EmojiBurstTrigger } from './EmojiBurstOverlay';
-import { REACTION_EMOJIS } from '../../constants/reactions';
+import {
+  DEFAULT_QUICK_EMOJIS,
+  REACTION_EMOJIS,
+  areSameEmoji,
+  inferReactionTypeFromEmoji,
+  reactionTypeToEmoji,
+  resolvePostTopEmojis,
+  resolvePostUserEmoji,
+} from '../../constants/reactions';
 import { haptics } from '../../utils/haptics';
 
 export interface PostCardProps {
   post: PostDetailVModel;
-  onReact: (postId: number, reactionType: ReactionType) => void;
+  onReact: (postId: number, reactionType: ReactionType, emoji?: string) => void;
   onCommentPress?: (postId: number) => void;
   onReactionPress?: (postId: number) => void;
   onQuickReply?: (post: PostDetailVModel, text: string) => Promise<boolean | void> | boolean | void;
@@ -70,6 +79,7 @@ const PostCardComponent: React.FC<PostCardProps> = ({
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const [showReactions, setShowReactions] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(-1);
   const [replyText, setReplyText] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
@@ -115,7 +125,9 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
     : null;
   const authorDisplayName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
-  const currentEmoji = REACTION_EMOJIS.find((r) => r.type === post.UserReaction);
+  const activeUserEmoji = resolvePostUserEmoji(post.UserReactionEmoji, post.UserReaction);
+  const currentEmoji = REACTION_EMOJIS.find((r) => r.emoji === activeUserEmoji) ??
+    REACTION_EMOJIS.find((r) => r.type === post.UserReaction);
 
   const [isImageLoading, setIsImageLoading] = useState(Boolean(mediaUrl && !localPreviewUri));
 
@@ -123,11 +135,16 @@ const PostCardComponent: React.FC<PostCardProps> = ({
     setIsImageLoading(Boolean(mediaUrl && !localPreviewUri));
   }, [mediaUrl, localPreviewUri]);
 
-  const triggerEmojiBurst = (type: ReactionType) => {
-    const found = REACTION_EMOJIS.find((r) => r.type === type);
-    if (!found) return;
+  const triggerEmojiBurstByChar = (emoji: string) => {
+    if (!emoji) return;
     burstKeyRef.current += 1;
-    setEmojiBurst({ emoji: found.emoji, key: burstKeyRef.current });
+    setEmojiBurst({ emoji, key: burstKeyRef.current });
+  };
+
+  const triggerEmojiBurst = (type: ReactionType) => {
+    const emoji = reactionTypeToEmoji(type);
+    if (!emoji) return;
+    triggerEmojiBurstByChar(emoji);
   };
 
   const triggerButtonPop = () => {
@@ -232,8 +249,8 @@ const PostCardComponent: React.FC<PostCardProps> = ({
       haptics.medium();
       triggerDoubleTapHeart();
       triggerButtonPop();
-      if (post.UserReaction !== ReactionType.Like) {
-        onReact(post.Id, ReactionType.Like);
+      if (activeUserEmoji !== '❤️') {
+        onReact(post.Id, ReactionType.Like, '❤️');
       }
     } else {
       lastPhotoTapRef.current = now;
@@ -265,33 +282,42 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const handleSelectReaction = (type: ReactionType) => {
     closeBar();
     if (post.IsOwner) return;
-    if (post.UserReaction !== type) {
+    const emoji = reactionTypeToEmoji(type) ?? '❤️';
+    if (activeUserEmoji !== emoji) {
       triggerEmojiBurst(type);
     }
-    onReact(post.Id, type);
+    onReact(post.Id, type, emoji);
     triggerButtonPop();
   };
 
-  const handleQuickEmojiPress = (type: ReactionType, slotIndex: number) => {
+  const handleQuickEmojiPress = (emoji: string, slotIndex: number) => {
     if (post.IsOwner) return;
     if (isBarOpen.current) {
       closeBar();
     }
     haptics.light();
     triggerQuickEmojiPop(slotIndex);
-    if (post.UserReaction !== type) {
-      triggerEmojiBurst(type);
+    if (activeUserEmoji !== emoji) {
+      triggerEmojiBurstByChar(emoji);
     }
-    onReact(post.Id, type);
+    onReact(post.Id, inferReactionTypeFromEmoji(emoji), emoji);
+  };
+
+  const handlePickerSelectEmoji = (emoji: string) => {
+    if (post.IsOwner) return;
+    if (activeUserEmoji !== emoji) {
+      triggerEmojiBurstByChar(emoji);
+    }
+    onReact(post.Id, inferReactionTypeFromEmoji(emoji), emoji);
   };
 
   const handlePressReact = () => {
     if (post.IsOwner) return;
     haptics.light();
-    if (post.UserReaction) {
-      onReact(post.Id, post.UserReaction);
+    if (activeUserEmoji) {
+      onReact(post.Id, inferReactionTypeFromEmoji(activeUserEmoji), activeUserEmoji);
     } else {
-      onReact(post.Id, ReactionType.Like);
+      onReact(post.Id, ReactionType.Like, '❤️');
     }
   };
 
@@ -395,35 +421,27 @@ const PostCardComponent: React.FC<PostCardProps> = ({
 
   const getDisplayReactions = (): string[] => {
     if (post.LikeCount <= 0) return [];
-    const result: string[] = [];
-    if (post.TopReactions && post.TopReactions.length > 0) {
-      post.TopReactions.forEach((type) => {
-        const found = REACTION_EMOJIS.find((r) => r.type === type);
-        if (found && !result.includes(found.emoji)) {
-          result.push(found.emoji);
-        }
-      });
-    } else if (post.UserReaction) {
-      const found = REACTION_EMOJIS.find((r) => r.type === post.UserReaction);
-      if (found) result.push(found.emoji);
-    } else {
-      result.push('❤️');
+    const resolvedTop = resolvePostTopEmojis(post.TopReactionEmojis, post.TopReactions);
+    if (resolvedTop.length > 0) {
+      return resolvedTop.slice(0, Math.min(3, post.LikeCount));
     }
-    return result.slice(0, Math.min(3, post.LikeCount));
+    if (activeUserEmoji) {
+      return [activeUserEmoji];
+    }
+    return ['❤️'];
   };
 
   const displayReactions = getDisplayReactions();
 
-  // Build the 3 quick-react slots: default [❤️, 😂, 🤤]; if user chose one of [🔥, 😮, 😢], show it in slot 3
-  const quickEmojiSlots = (() => {
-    const defaults = [REACTION_EMOJIS[0], REACTION_EMOJIS[1], REACTION_EMOJIS[2]];
-    if (post.UserReaction) {
-      const extraSelected = REACTION_EMOJIS.slice(3).find((r) => r.type === post.UserReaction);
-      if (extraSelected) {
-        return [defaults[0], defaults[1], extraSelected];
-      }
+  // Build the 3 quick-react slots: default [❤️, 😂, 🤤]; if user chose another emoji (e.g. 🥺, 🫶, 🍜), show it in slot 3
+  const quickEmojiSlots: string[] = (() => {
+    if (
+      activeUserEmoji &&
+      !DEFAULT_QUICK_EMOJIS.some((d) => areSameEmoji(d, activeUserEmoji))
+    ) {
+      return [DEFAULT_QUICK_EMOJIS[0], DEFAULT_QUICK_EMOJIS[1], activeUserEmoji];
     }
-    return defaults;
+    return DEFAULT_QUICK_EMOJIS;
   })();
 
   // Locket-style single-post full-viewport layout
@@ -690,26 +708,26 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                 </TouchableOpacity>
 
                 <View style={styles.locketQuickEmojiGroup}>
-                  {quickEmojiSlots.map((item, idx) => {
-                    const isSelected = post.UserReaction === item.type;
+                  {quickEmojiSlots.map((emoji, idx) => {
+                    const isSelected = areSameEmoji(activeUserEmoji, emoji);
                     return (
                       <TouchableOpacity
-                        key={item.type}
+                        key={`${emoji}-${idx}`}
                         style={[
                           styles.locketQuickEmojiBtn,
                           isSelected && styles.locketQuickEmojiBtnActive,
                         ]}
-                        onPress={() => handleQuickEmojiPress(item.type, idx)}
+                        onPress={() => handleQuickEmojiPress(emoji, idx)}
                         activeOpacity={0.75}
                         accessibilityRole="button"
                         accessibilityLabel={
-                          isSelected ? `Gỡ biểu cảm ${item.label}` : `Thả biểu cảm ${item.label}`
+                          isSelected ? `Gỡ biểu cảm ${emoji}` : `Thả biểu cảm ${emoji}`
                         }
                       >
                         <Animated.View
                           style={{ transform: [{ scale: quickEmojiScales[idx] }] }}
                         >
-                          <Text style={styles.locketQuickEmojiText}>{item.emoji}</Text>
+                          <Text style={styles.locketQuickEmojiText}>{emoji}</Text>
                         </Animated.View>
                       </TouchableOpacity>
                     );
@@ -718,27 +736,32 @@ const PostCardComponent: React.FC<PostCardProps> = ({
                   <TouchableOpacity
                     style={[
                       styles.locketMoreEmojiBtn,
-                      showReactions && styles.locketMoreEmojiBtnActive,
+                      showEmojiPicker && styles.locketMoreEmojiBtnActive,
                     ]}
                     onPress={() => {
-                      if (isBarOpen.current) {
-                        closeBar();
-                      } else {
-                        openBar();
-                      }
+                      if (isBarOpen.current) closeBar();
+                      haptics.light();
+                      setShowEmojiPicker(true);
                     }}
                     activeOpacity={0.75}
                     accessibilityRole="button"
-                    accessibilityLabel="Chọn thêm biểu cảm khác"
+                    accessibilityLabel="Mở bảng chọn nhiều biểu cảm"
                   >
                     <SmilePlus
-                      color={showReactions ? colors.primary : colors.text}
+                      color={showEmojiPicker ? colors.primary : colors.text}
                       size={22}
                       strokeWidth={2}
                     />
                   </TouchableOpacity>
                 </View>
               </View>
+
+              <EmojiPickerModal
+                visible={showEmojiPicker}
+                selectedEmoji={activeUserEmoji}
+                onSelectEmoji={handlePickerSelectEmoji}
+                onClose={() => setShowEmojiPicker(false)}
+              />
             </>
           )}
           </View>
