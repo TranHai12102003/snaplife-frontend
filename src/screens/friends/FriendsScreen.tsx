@@ -400,7 +400,7 @@ export const FriendsScreen: React.FC = () => {
   };
 
   const renderFriendItem = ({ item }: { item: UserSummaryVModel }) => {
-    const displayName = item.FullName || item.UserName || 'Bạn thân';
+    const displayName = item.FullName || item.UserName || 'Bạn bè';
     return (
       <View style={styles.userCard}>
         {renderAvatar(item.AvatarUrl, displayName)}
@@ -449,7 +449,6 @@ export const FriendsScreen: React.FC = () => {
           </TouchableOpacity>
           <Text style={typography.h2}>Bạn bè</Text>
         </View>
-        <Text style={[styles.countPill, tabularNums]}>{totalFriends} bạn thân</Text>
       </View>
 
       {/* Search Bar */}
@@ -592,7 +591,7 @@ export const FriendsScreen: React.FC = () => {
               ListEmptyComponent={
                 <View style={styles.centerState}>
                   <Users color={colors.textMuted} size={36} />
-                  <Text style={styles.emptyTitle}>Danh sách bạn thân đang trống</Text>
+                  <Text style={styles.emptyTitle}>Danh sách bạn bè đang trống</Text>
                   <Text style={styles.stateText}>
                     SnapLife là không gian riêng tư chỉ dành cho bạn bè. Hãy tìm và kết bạn ngay!
                   </Text>
@@ -674,11 +673,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginLeft: -10,
     marginRight: 4,
-  },
-  countPill: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
   },
   searchSection: {
     paddingHorizontal: spacing.base,

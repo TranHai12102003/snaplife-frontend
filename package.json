@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
+    "@expo-google-fonts/nunito": "^0.4.2",
     "@expo/metro-runtime": "~58.0.19",
     "@microsoft/signalr": "^11.0.0",
     "@react-navigation/bottom-tabs": "^7.18.18",
@@ -14,6 +15,7 @@
     "expo-brightness": "~58.0.3",
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
+    "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-manipulator": "~58.0.16",

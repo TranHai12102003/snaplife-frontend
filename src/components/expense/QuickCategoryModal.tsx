@@ -86,7 +86,7 @@ export const QuickCategoryModal: React.FC<QuickCategoryModalProps> = ({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
       >
         <Pressable style={styles.dismissArea} onPress={onClose} />
         <View style={styles.card}>

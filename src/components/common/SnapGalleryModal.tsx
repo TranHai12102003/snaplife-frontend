@@ -11,6 +11,7 @@ import {
   Platform,
   Pressable,
   Linking,
+  Alert,
   useWindowDimensions,
 } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -60,10 +61,13 @@ async function processPhotoUri(
   cropSquare: boolean,
   width?: number,
   height?: number
-): Promise<string> {
-  if (Platform.OS === 'web') return sourceUri;
+): Promise<{ uri: string; processed: boolean }> {
+  if (Platform.OS === 'web') return { uri: sourceUri, processed: true };
+  let ctx: ReturnType<typeof ImageManipulator.manipulate> | null = null;
+  let rendered: Awaited<ReturnType<ReturnType<typeof ImageManipulator.manipulate>['renderAsync']>> | null =
+    null;
   try {
-    const ctx = ImageManipulator.manipulate(sourceUri);
+    ctx = ImageManipulator.manipulate(sourceUri);
     if (cropSquare && width && height) {
       if (width !== height) {
         const side = Math.min(width, height);
@@ -89,15 +93,25 @@ async function processPhotoUri(
       }
     }
 
-    const rendered = await ctx.renderAsync();
+    rendered = await ctx.renderAsync();
     const saved = await rendered.saveAsync({
       format: SaveFormat.JPEG,
       compress: 0.84,
     });
-    return saved?.uri || sourceUri;
+    if (saved?.uri) {
+      return { uri: saved.uri, processed: true };
+    }
+    return { uri: sourceUri, processed: false };
   } catch (err) {
     console.warn('Gallery photo processing skipped, using original URI:', err);
-    return sourceUri;
+    return { uri: sourceUri, processed: false };
+  } finally {
+    try {
+      rendered?.release?.();
+      ctx?.release?.();
+    } catch {
+      // Ignore native shared-object release error
+    }
   }
 }
 
@@ -140,7 +154,7 @@ export const SnapGalleryModal: React.FC<SnapGalleryModalProps> = ({
       });
       if (!result.canceled && result.assets?.[0]?.uri) {
         const picked = result.assets[0];
-        const finalUri = await processPhotoUri(
+        const { uri: finalUri } = await processPhotoUri(
           picked.uri,
           cropSquare,
           picked.width ?? undefined,
@@ -295,21 +309,58 @@ export const SnapGalleryModal: React.FC<SnapGalleryModalProps> = ({
     setIsProcessing(true);
 
     try {
-      const info = await MediaLibrary.getAssetInfoAsync(asset.id);
-      const sourceUri = info.localUri || asset.uri;
-      const width = info.width || asset.width;
-      const height = info.height || asset.height;
+      let sourceUri = asset.uri;
+      let width = asset.width;
+      let height = asset.height;
 
-      const finalUri = await processPhotoUri(sourceUri, cropSquare, width, height);
+      // On Android 10+, MediaLibrary.getAssetInfoAsync throws UnsupportedOperationException
+      // when ACCESS_MEDIA_LOCATION is not declared/granted. Android's asset.uri is already
+      // a local file:// URI (with content:// fallback via getAssetContentUriAsync), so only
+      // call getAssetInfoAsync on iOS / ph:// URIs.
+      if (Platform.OS === 'ios' || sourceUri.startsWith('ph://')) {
+        try {
+          const info = await MediaLibrary.getAssetInfoAsync(asset.id, {
+            shouldDownloadFromNetwork: true,
+          });
+          if (info?.localUri) sourceUri = info.localUri;
+          if (info?.width) width = info.width;
+          if (info?.height) height = info.height;
+        } catch (infoErr) {
+          console.warn('getAssetInfoAsync failed, falling back to asset.uri:', infoErr);
+        }
+      }
+
+      let result = await processPhotoUri(sourceUri, cropSquare, width, height);
+
+      // On Android scoped storage / partial photo access, file:// may fail while content:// succeeds
+      if (!result.processed && Platform.OS === 'android') {
+        try {
+          const contentUri = await MediaLibrary.getAssetContentUriAsync(asset.id);
+          if (contentUri) {
+            const retry = await processPhotoUri(contentUri, cropSquare, width, height);
+            result = retry.processed ? retry : { uri: contentUri, processed: false };
+          }
+        } catch (contentErr) {
+          console.warn('getAssetContentUriAsync fallback failed:', contentErr);
+        }
+      }
+
+      if (!result.uri) {
+        throw new Error('Không thể đọc đường dẫn ảnh.');
+      }
 
       onSelectPhoto({
-        uri: finalUri,
+        uri: result.uri,
         fileName: asset.filename?.replace(/\.[^.]+$/, '.jpg') || `snap_${Date.now()}.jpg`,
         mimeType: 'image/jpeg',
       });
       onClose();
     } catch (err) {
       console.warn('Failed to pick gallery photo:', err);
+      Alert.alert(
+        'Không thể chọn ảnh',
+        'Ảnh này không đọc được trên thiết bị. Vui lòng thử ảnh khác hoặc dùng thư viện hệ thống.'
+      );
     } finally {
       setIsProcessing(false);
     }

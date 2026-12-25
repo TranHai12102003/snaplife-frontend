@@ -10,11 +10,12 @@ import {
   Pressable,
   Alert,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2, Lock } from 'lucide-react-native';
+import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget, typography } from '../../theme';
 import { postApi } from '../../api/postApi';
 import { chatApi } from '../../api/chatApi';
@@ -239,63 +240,68 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
           <Text style={styles.errorText}>{errorMsg || 'Không tìm thấy bài Snap.'}</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={commonStyles.scrollContent}>
-          <PostCard
-            post={post}
-            onReact={handleReact}
-            onReactionPress={post.IsOwner ? () => setShowReactionList(true) : undefined}
-            onQuickReply={handleQuickReply}
-            onOwnerMenuPress={() => setShowOwnerSheet(true)}
-            onPhotoPress={() => setShowPhotoViewer(true)}
-          />
+        <KeyboardAvoidingView
+          style={commonStyles.flex1}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        >
+          <ScrollView
+            contentContainerStyle={styles.detailScrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <PostCard
+              post={post}
+              variant="locket"
+              onReact={handleReact}
+              onReactionPress={post.IsOwner ? () => setShowReactionList(true) : undefined}
+              onQuickReply={handleQuickReply}
+              onOwnerMenuPress={() => setShowOwnerSheet(true)}
+              onPhotoPress={() => setShowPhotoViewer(true)}
+            />
 
-          {/* Personal Expense Summary Card (Strictly Owner-Only) */}
-          {post.IsOwner && post.IsExpense ? (
-            <View style={styles.personalExpenseCard}>
-              <View style={styles.personalExpenseHeader}>
-                <View style={styles.personalExpenseTitleRow}>
-                  <Lock color={colors.textSecondary} size={13} />
-                  <Text style={styles.personalExpenseTitle}>
-                    Chi tiêu cá nhân · Chỉ mình bạn thấy
-                  </Text>
+            {/* Compact 1-Row Personal Expense Card (Owner-Only) */}
+            {post.IsOwner && post.IsExpense ? (
+              <View style={styles.personalExpenseWrap}>
+                <View style={styles.personalExpenseCard}>
+                  <View style={styles.personalExpenseIconBox}>
+                    <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={20} />
+                  </View>
+
+                  <View style={styles.personalExpenseMeta}>
+                    <Text style={styles.personalExpenseFood} numberOfLines={1}>
+                      {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
+                    </Text>
+                    <Text style={styles.personalExpenseCategory} numberOfLines={1}>
+                      {post.ExpenseCategoryName || 'Khác'}
+                    </Text>
+                  </View>
+
+                  <View style={styles.personalExpenseRight}>
+                    {post.Amount !== undefined && post.Amount !== null ? (
+                      <Text style={[styles.personalExpenseAmount, tabularNums]}>
+                        {formatCurrency(post.Amount, post.Currency)}
+                      </Text>
+                    ) : null}
+
+                    <TouchableOpacity
+                      style={styles.personalExpenseEditBtn}
+                      onPress={() => {
+                        haptics.light();
+                        setShowEditModal(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chỉnh sửa thông tin chi tiêu"
+                      hitSlop={touchTarget.hitSlopSm}
+                    >
+                      <Edit3 color={colors.primary} size={13} />
+                      <Text style={styles.personalExpenseEditText}>Sửa</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-
-                <TouchableOpacity
-                  style={styles.personalExpenseEditBtn}
-                  onPress={() => {
-                    haptics.light();
-                    setShowEditModal(true);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Chỉnh sửa thông tin chi tiêu"
-                  hitSlop={touchTarget.hitSlopSm}
-                >
-                  <Edit3 color={colors.primary} size={13} />
-                  <Text style={styles.personalExpenseEditText}>Sửa</Text>
-                </TouchableOpacity>
               </View>
-
-              <View style={styles.personalExpenseBody}>
-                <View style={styles.personalExpenseIconBox}>
-                  <CategoryIcon name={post.ExpenseCategoryName || post.FoodName} size={20} />
-                </View>
-                <View style={styles.personalExpenseMeta}>
-                  <Text style={styles.personalExpenseFood} numberOfLines={1}>
-                    {post.FoodName || post.ExpenseCategoryName || 'Chi tiêu'}
-                  </Text>
-                  <Text style={styles.personalExpenseCategory} numberOfLines={1}>
-                    {post.ExpenseCategoryName || 'Khác'}
-                  </Text>
-                </View>
-                {post.Amount !== undefined && post.Amount !== null ? (
-                  <Text style={[styles.personalExpenseAmount, tabularNums]}>
-                    {formatCurrency(post.Amount, post.Currency)}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-          ) : null}
-        </ScrollView>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
 
       <ReactionListModal
@@ -492,38 +498,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
   },
+  detailScrollContent: {
+    paddingTop: spacing.base,
+    paddingBottom: spacing.xxxl,
+    alignItems: 'center',
+  },
+  personalExpenseWrap: {
+    width: '100%',
+    maxWidth: 460,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.lg,
+  },
   personalExpenseCard: {
-    marginTop: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radii.xl,
-    padding: spacing.base,
+    paddingHorizontal: spacing.base,
+    paddingVertical: 13,
     borderWidth: 1,
     borderColor: colors.photoPillBorder,
     gap: 12,
   },
-  personalExpenseHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  personalExpenseTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  personalExpenseRight: {
+    alignItems: 'flex-end',
     gap: 6,
-    flex: 1,
-  },
-  personalExpenseTitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
   },
   personalExpenseEditBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: radii.pill,
     backgroundColor: colors.primaryTint,
     borderWidth: 1,
@@ -533,11 +539,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 12,
     fontWeight: '700',
-  },
-  personalExpenseBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
   },
   personalExpenseIconBox: {
     width: 42,

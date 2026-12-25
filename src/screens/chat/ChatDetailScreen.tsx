@@ -8,13 +8,14 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Alert,
   Modal,
   Pressable,
   ListRenderItem,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import {
@@ -36,6 +37,7 @@ import {
   SnapGalleryModal,
   PickedGalleryPhoto,
 } from '../../components/common/SnapGalleryModal';
+import { ZoomableImage } from '../../components/common/ZoomableImage';
 import {
   sendTypingIndicator,
   subscribeChatRealtimeEvents,
@@ -91,6 +93,8 @@ function formatChatTimeDivider(dateStr?: string | null): string {
 
 export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, route }) => {
   const { conversationId, initialOtherUser } = route.params;
+  const insets = useSafeAreaInsets();
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const setActiveConversationId = useChatStore((s) => s.setActiveConversationId);
   const markConversationReadLocally = useChatStore((s) => s.markConversationReadLocally);
@@ -204,6 +208,22 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
       }
     }, 60);
   }, []);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => {
+      setIsKeyboardVisible(true);
+      scrollToBottom();
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setIsKeyboardVisible(false);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [scrollToBottom]);
 
   // Subscribe to real-time SignalR events for this conversation
   useEffect(() => {
@@ -523,7 +543,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   };
 
   return (
-    <SafeAreaView style={commonStyles.screenContainer} edges={['top', 'bottom']}>
+    <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
       {/* Top Bar */}
       <View style={styles.headerOuter}>
         <View style={styles.headerInner}>
@@ -571,7 +591,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
 
       <KeyboardAvoidingView
         style={styles.chatContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 4 : 0}
       >
         {isLoading ? (
@@ -643,7 +663,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         )}
 
         {/* Input Dock */}
-        <View style={styles.inputDockOuter}>
+        <View
+          style={[
+            styles.inputDockOuter,
+            { paddingBottom: isKeyboardVisible ? 8 : Math.max(insets.bottom, 10) },
+          ]}
+        >
           {canSendMessage ? (
             <View style={styles.inputDock}>
               <TouchableOpacity
@@ -704,7 +729,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         </View>
       </KeyboardAvoidingView>
 
-      {/* Fullscreen Chat Image Viewer */}
+      {/* Fullscreen Chat Image Viewer (Zoomable) */}
       <Modal
         visible={Boolean(fullscreenImageUrl)}
         transparent
@@ -715,14 +740,15 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
           <TouchableOpacity
             style={styles.viewerCloseBtn}
             onPress={() => setFullscreenImageUrl(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng xem ảnh toàn màn hình"
           >
             <X color={colors.text} size={24} />
           </TouchableOpacity>
           {fullscreenImageUrl ? (
-            <Image
-              source={{ uri: fullscreenImageUrl }}
-              style={styles.viewerImage}
-              contentFit="contain"
+            <ZoomableImage
+              uri={fullscreenImageUrl}
+              onSwipeDismiss={() => setFullscreenImageUrl(null)}
             />
           ) : null}
         </View>
@@ -1051,9 +1077,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.14)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  viewerImage: {
-    width: '94%',
-    height: '82%',
   },
 });

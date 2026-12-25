@@ -193,23 +193,8 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
 
   return (
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
-      {/* Header */}
-      <View style={commonStyles.screenHeader}>
-        <Text style={typography.h2}>Tin nhắn</Text>
-        <TouchableOpacity
-          style={styles.newChatBtn}
-          onPress={openNewChatModal}
-          accessibilityRole="button"
-          accessibilityLabel="Bắt đầu cuộc trò chuyện mới"
-          hitSlop={touchTarget.hitSlopSm}
-        >
-          <SquarePen color={colors.onPrimary} size={16} strokeWidth={2.4} />
-          <Text style={styles.newChatBtnText}>Nhắn mới</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Search Bar */}
-      <View style={styles.searchOuter}>
+      {/* Compact Top Row: Search Bar + New Chat Action */}
+      <View style={styles.topSearchRow}>
         <View style={styles.searchBar}>
           <Search color={colors.textMuted} size={18} />
           <TextInput
@@ -225,6 +210,16 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
             </TouchableOpacity>
           ) : null}
         </View>
+
+        <TouchableOpacity
+          style={styles.newChatCircleBtn}
+          onPress={openNewChatModal}
+          accessibilityRole="button"
+          accessibilityLabel="Bắt đầu cuộc trò chuyện mới"
+          hitSlop={touchTarget.hitSlopSm}
+        >
+          <SquarePen color={colors.onPrimary} size={18} strokeWidth={2.4} />
+        </TouchableOpacity>
       </View>
 
       {/* Conversations List */}
@@ -372,33 +367,31 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
 };
 
 const styles = StyleSheet.create({
-  newChatBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: radii.pill,
-  },
-  newChatBtnText: {
-    color: colors.onPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  searchOuter: {
+  topSearchRow: {
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: spacing.base,
     paddingTop: spacing.md,
     paddingBottom: spacing.sm,
   },
+  newChatCircleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: radii.md,
+    borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.border,
     paddingHorizontal: 14,

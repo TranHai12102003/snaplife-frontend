@@ -30,21 +30,22 @@ const WIDE_CHARS = new Set(['m', 'w', 'M', 'W', 'G', 'O', 'Q', 'D', 'Ô', 'Ơ', 
 const HARD_SAFETY_CHAR_LIMIT = 80;
 
 export const DEFAULT_CAPTION_MAX_WIDTH = 308;
+export const CAPTION_EFFECTIVE_FONT_SIZE = 15.5;
 
 export function sanitizeSingleLineCaption(raw: string): string {
   return raw.replace(/\r?\n/g, ' ');
 }
 
 function getCharWidthFactor(ch: string): number {
-  if (NARROW_CHARS.has(ch)) return 0.34;
-  if (SEMI_NARROW_CHARS.has(ch)) return 0.42;
-  if (WIDE_CHARS.has(ch)) return 0.86;
+  if (NARROW_CHARS.has(ch)) return 0.35;
+  if (SEMI_NARROW_CHARS.has(ch)) return 0.44;
+  if (WIDE_CHARS.has(ch)) return 0.9;
   const code = ch.codePointAt(0) ?? 0;
   // Emoji / wide pictographs
   if (code > 0x2600) return 1.15;
-  // Uppercase Latin / Vietnamese
-  if (ch !== ch.toLowerCase() && ch === ch.toUpperCase()) return 0.72;
-  return 0.56;
+  // Uppercase Latin / Vietnamese (calibrated for Nunito SemiBold)
+  if (ch !== ch.toLowerCase() && ch === ch.toUpperCase()) return 0.75;
+  return 0.59;
 }
 
 export function estimateCaptionPixelWidth(text: string, fontSize: number = 14): number {

@@ -55,6 +55,7 @@ import {
 } from '../../utils/formatters';
 import { rememberLocalPostPreview } from '../../utils/localMediaCache';
 import {
+  CAPTION_EFFECTIVE_FONT_SIZE,
   DEFAULT_CAPTION_MAX_WIDTH,
   fitCaptionToSingleLine,
 } from '../../utils/captionWidth';
@@ -127,7 +128,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     const { text, exceeded } = fitCaptionToSingleLine(
       raw,
       captionMaxInnerWidthRef.current,
-      14
+      CAPTION_EFFECTIVE_FONT_SIZE
     );
     if (exceeded) {
       triggerCaptionLimitShake();
@@ -235,7 +236,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       const trimmedCaption = fitCaptionToSingleLine(
         caption,
         captionMaxInnerWidthRef.current,
-        14
+        CAPTION_EFFECTIVE_FONT_SIZE
       ).text.trim();
 
       const postRes = await postApi.createPost({
@@ -321,22 +322,12 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       ]}
       edges={['top']}
     >
-      {/* Top Bar */}
-      <View
-        style={[
-          commonStyles.screenHeader,
-          ringLightVisible && styles.ringLightScreenHeader,
-        ]}
-      >
-        <Text
-          style={[
-            typography.h3,
-            ringLightVisible && styles.ringLightHeaderTitle,
-          ]}
-        >
-          {imageUri ? 'Gửi đến...' : 'Khoảnh khắc Snap'}
-        </Text>
-      </View>
+      {/* Top Bar: hidden on live camera (Locket minimal style), compact title when previewing */}
+      {imageUri ? (
+        <View style={commonStyles.screenHeader}>
+          <Text style={typography.h3}>Gửi đến...</Text>
+        </View>
+      ) : null}
 
       {!imageUri ? (
         <View style={styles.cameraStage}>
@@ -349,7 +340,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       ) : (
         <KeyboardAvoidingView
           style={commonStyles.flex1}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
         >
           <ScrollView
             contentContainerStyle={styles.composerScroll}
@@ -688,12 +679,6 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 const styles = StyleSheet.create({
   ringLightScreenContainer: {
     backgroundColor: '#FFF1DB',
-  },
-  ringLightScreenHeader: {
-    borderBottomColor: 'rgba(24, 24, 27, 0.08)',
-  },
-  ringLightHeaderTitle: {
-    color: '#18181B',
   },
   composerScroll: {
     width: '100%',
