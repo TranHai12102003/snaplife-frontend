@@ -8,8 +8,6 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
-  Alert,
-  Platform,
 } from 'react-native';
 import { X, Plus, Trash2, Lock, Tag } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
@@ -18,6 +16,7 @@ import { useExpenseStore } from '../../stores/useExpenseStore';
 import { ExpenseCategoryVModel } from '../../types/expense.types';
 import { CategoryIcon, getCategoryVisual } from '../common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 
 interface CategoryManagementModalProps {
   visible: boolean;
@@ -73,21 +72,14 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
     haptics.medium();
     const message = `Xóa danh mục "${category.Name}"? Các Snap chi tiêu cũ đã gắn danh mục này vẫn được giữ lại.`;
 
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.confirm(message)) {
-        executeDelete(category);
-      }
-      return;
-    }
-
-    Alert.alert('Xóa danh mục', message, [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Xóa',
-        style: 'destructive',
-        onPress: () => executeDelete(category),
-      },
-    ]);
+    snapAlert.confirm({
+      title: 'Xóa danh mục',
+      message,
+      confirmText: 'Xóa',
+      cancelText: 'Hủy',
+      destructive: true,
+      onConfirm: () => executeDelete(category),
+    });
   };
 
   return (

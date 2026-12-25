@@ -9,7 +9,6 @@ import {
   RefreshControl,
   ActivityIndicator,
   Modal,
-  Alert,
   ListRenderItem,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,6 +41,7 @@ import { ConversationSummaryVModel } from '../../types/chat.types';
 import { UserSummaryVModel } from '../../types/user.types';
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -114,11 +114,11 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
           initialOtherUser: res.Data.OtherUser ?? friend,
         });
       } else {
-        Alert.alert('Không thể mở chat', res.Message || 'Vui lòng thử lại.');
+        snapAlert.error('Không thể mở chat', res.Message || 'Vui lòng thử lại.');
       }
     } catch (error) {
       console.warn('Start direct chat failed:', error);
-      Alert.alert('Lỗi', 'Không thể tạo cuộc trò chuyện lúc này.');
+      snapAlert.error('Lỗi', 'Không thể tạo cuộc trò chuyện lúc này.');
     } finally {
       setStartingUserId(null);
     }

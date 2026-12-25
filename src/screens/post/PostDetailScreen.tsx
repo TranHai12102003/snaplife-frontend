@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  Alert,
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
@@ -30,28 +29,20 @@ import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { formatCurrency } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
 type PostDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'PostDetail'>;
 
 const confirmDelete = (onConfirm: () => void) => {
-  if (Platform.OS === 'web') {
-    if (
-      typeof window !== 'undefined' &&
-      window.confirm('Xóa bài Snap này?\n\nẢnh và khoản chi tiêu gắn kèm sẽ bị xóa khỏi hệ thống.')
-    ) {
-      onConfirm();
-    }
-    return;
-  }
-  Alert.alert(
-    'Xóa bài Snap',
-    'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa khỏi hệ thống. Bạn chắc chắn chứ?',
-    [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: onConfirm },
-    ]
-  );
+  snapAlert.confirm({
+    title: 'Xóa bài Snap',
+    message: 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa khỏi hệ thống. Bạn chắc chắn chứ?',
+    confirmText: 'Xóa',
+    cancelText: 'Hủy',
+    destructive: true,
+    onConfirm,
+  });
 };
 
 export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, route }) => {
@@ -188,11 +179,11 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         setTimeout(() => setReplyToast(null), 3800);
         return true;
       }
-      Alert.alert('Không thể gửi', res.Message || 'Vui lòng thử lại.');
+      snapAlert.error('Không thể gửi', res.Message || 'Vui lòng thử lại.');
       return false;
     } catch (error) {
       console.warn('Reply post failed:', error);
-      Alert.alert('Lỗi', 'Không thể gửi tin nhắn lúc này.');
+      snapAlert.error('Lỗi', 'Không thể gửi tin nhắn lúc này.');
       return false;
     }
   };

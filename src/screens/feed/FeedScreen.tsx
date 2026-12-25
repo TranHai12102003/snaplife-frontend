@@ -11,7 +11,6 @@ import {
   ListRenderItem,
   Modal,
   Pressable,
-  Alert,
   Platform,
   Keyboard,
   LayoutChangeEvent,
@@ -38,6 +37,7 @@ import { PostCard } from '../../components/feed/PostCard';
 import { QuickReplyModal } from '../../components/feed/QuickReplyModal';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
+import { snapAlert } from '../../utils/snapAlert';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { LocketPostSkeleton } from '../../components/common/Skeleton';
 import { postApi } from '../../api/postApi';
@@ -452,20 +452,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       }
     };
 
-    if (Platform.OS === 'web') {
-      if (
-        typeof window !== 'undefined' &&
-        window.confirm('Xóa bài Snap này?\n\nẢnh và khoản chi tiêu gắn kèm sẽ bị xóa.')
-      ) {
-        executeDelete();
-      }
-      return;
-    }
-
-    Alert.alert('Xóa bài Snap', 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa. Bạn chắc chắn chứ?', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: executeDelete },
-    ]);
+    snapAlert.confirm({
+      title: 'Xóa bài Snap',
+      message: 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa. Bạn chắc chắn chứ?',
+      confirmText: 'Xóa',
+      cancelText: 'Hủy',
+      destructive: true,
+      onConfirm: executeDelete,
+    });
   };
 
   const renderPostItem: ListRenderItem<PostDetailVModel> = useCallback(

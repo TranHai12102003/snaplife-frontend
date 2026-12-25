@@ -11,7 +11,6 @@ import {
   Platform,
   Pressable,
   Linking,
-  Alert,
   useWindowDimensions,
 } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
@@ -22,6 +21,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { X, ChevronDown, Check, Image as ImageIcon, ShieldAlert, Settings } from 'lucide-react-native';
 import { colors, radii, spacing, tabularNums, touchTarget } from '../../theme';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 
 export interface PickedGalleryPhoto {
   uri: string;
@@ -357,7 +357,7 @@ export const SnapGalleryModal: React.FC<SnapGalleryModalProps> = ({
       onClose();
     } catch (err) {
       console.warn('Failed to pick gallery photo:', err);
-      Alert.alert(
+      snapAlert.error(
         'Không thể chọn ảnh',
         'Ảnh này không đọc được trên thiết bị. Vui lòng thử ảnh khác hoặc dùng thư viện hệ thống.'
       );

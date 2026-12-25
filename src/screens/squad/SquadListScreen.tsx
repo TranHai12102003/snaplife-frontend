@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Users,
@@ -13,10 +13,11 @@ import { colors, commonStyles, radii, spacing, touchTarget, typography } from '.
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { formatCurrency } from '../../utils/formatters';
+import { snapAlert } from '../../utils/snapAlert';
 
 export const SquadListScreen: React.FC = () => {
   const handleComingSoon = (actionName: string) => {
-    Alert.alert(
+    snapAlert.info(
       actionName,
       'Tính năng Hội nhóm & Chia tiền (Module 6) sẽ được nối dữ liệu ở Giai đoạn 3.'
     );

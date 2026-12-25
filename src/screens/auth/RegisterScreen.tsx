@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Lock, Mail, User, ArrowLeft } from 'lucide-react-native';
@@ -15,6 +14,7 @@ import { colors, commonStyles, typography } from '../../theme';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { authApi } from '../../api/authApi';
+import { snapAlert } from '../../utils/snapAlert';
 
 interface RegisterScreenProps {
   navigation: any;
@@ -61,10 +61,11 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) =>
       });
 
       if (response.IsSuccess) {
-        Alert.alert(
-          'Đăng ký thành công! 🎉',
+        snapAlert.success(
+          'Đăng ký thành công!',
           'Tài khoản của bạn đã được tạo. Vui lòng đăng nhập để bắt đầu trải nghiệm SnapLife.',
-          [{ text: 'Đăng nhập ngay', onPress: () => navigation.navigate('Login') }]
+          'Đăng nhập ngay',
+          () => navigation.navigate('Login')
         );
       } else {
         setErrorMessage(response.Message || 'Đăng ký thất bại. Vui lòng thử lại.');

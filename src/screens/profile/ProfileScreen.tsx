@@ -5,9 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Alert,
   ActivityIndicator,
-  Platform,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -43,6 +41,7 @@ import { PostDetailVModel } from '../../types/post.types';
 import { UserProfileVModel } from '../../types/user.types';
 import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 import { EditProfileModal } from '../../components/profile/EditProfileModal';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 import { usePermission } from '../../hooks/usePermission';
@@ -155,19 +154,14 @@ export const ProfileScreen: React.FC = () => {
   );
 
   const handleLogout = () => {
-    if (Platform.OS === 'web') {
-      if (
-        typeof window !== 'undefined' &&
-        window.confirm('Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?')
-      ) {
-        logout();
-      }
-      return;
-    }
-    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Đăng xuất', style: 'destructive', onPress: () => logout() },
-    ]);
+    snapAlert.confirm({
+      title: 'Đăng xuất',
+      message: 'Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?',
+      confirmText: 'Đăng xuất',
+      cancelText: 'Hủy',
+      destructive: true,
+      onConfirm: () => logout(),
+    });
   };
 
   const resolvedAvatar = profileDetail?.AvatarUrl || user?.AvatarUrl;
