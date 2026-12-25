@@ -13,6 +13,7 @@ import {
   Nunito_800ExtraBold,
 } from '@expo-google-fonts/nunito';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { SnapAlertHost } from './src/components/common/SnapAlertHost';
 import { colors } from './src/theme';
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <RootNavigator />
+      <SnapAlertHost />
     </SafeAreaProvider>
   );
 }

@@ -10,7 +10,6 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   Platform,
-  Alert,
   Modal,
   Pressable,
   ListRenderItem,
@@ -44,6 +43,7 @@ import {
 } from '../../services/chatSocket';
 import { getFullMediaUrl, parseServerDate } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
 type ChatDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'ChatDetail'>;
@@ -327,12 +327,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         scrollToBottom();
       } else {
         setInputText(trimmed);
-        Alert.alert('Không thể gửi', res.Message || 'Vui lòng thử lại.');
+        snapAlert.error('Không thể gửi', res.Message || 'Vui lòng thử lại.');
       }
     } catch (error) {
       console.warn('Send message failed:', error);
       setInputText(trimmed);
-      Alert.alert('Lỗi kết nối', 'Không thể gửi tin nhắn lúc này.');
+      snapAlert.error('Lỗi kết nối', 'Không thể gửi tin nhắn lúc này.');
     } finally {
       setIsSending(false);
     }
@@ -372,7 +372,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
       }
     } catch (error) {
       console.warn('Send chat image failed:', error);
-      Alert.alert('Lỗi gửi ảnh', 'Không thể tải ảnh lên lúc này.');
+      snapAlert.error('Lỗi gửi ảnh', 'Không thể tải ảnh lên lúc này.');
     } finally {
       setIsUploadingImage(false);
     }
@@ -399,17 +399,14 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
       }
     };
 
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.confirm('Thu hồi tin nhắn này với mọi người?')) {
-        executeRecall();
-      }
-      return;
-    }
-
-    Alert.alert('Thu hồi tin nhắn', 'Tin nhắn này sẽ bị ẩn đối với cả hai bên.', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Thu hồi', style: 'destructive', onPress: executeRecall },
-    ]);
+    snapAlert.confirm({
+      title: 'Thu hồi tin nhắn',
+      message: 'Tin nhắn này sẽ bị ẩn đối với cả hai bên.',
+      confirmText: 'Thu hồi',
+      cancelText: 'Hủy',
+      destructive: true,
+      onConfirm: executeRecall,
+    });
   };
 
   const lastMyMessageId = useMemo(() => {

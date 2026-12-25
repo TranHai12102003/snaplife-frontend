@@ -7,7 +7,6 @@ import {
   ScrollView,
   TextInput,
   Switch,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -60,6 +59,7 @@ import {
   fitCaptionToSingleLine,
 } from '../../utils/captionWidth';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 
 type SnapCameraScreenProps = BottomTabScreenProps<AppTabsParamList, 'CameraTab'>;
@@ -194,32 +194,26 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       return;
     }
 
-    if (Platform.OS === 'web') {
-      if (
-        typeof window !== 'undefined' &&
-        window.confirm('Hủy bài Snap đang soạn?\n\nCác thông tin bạn đã nhập sẽ không được lưu.')
-      ) {
-        resetDraft();
-      }
-      return;
-    }
-
-    Alert.alert('Hủy bài Snap đang soạn?', 'Các thông tin bạn đã nhập sẽ không được lưu.', [
-      { text: 'Tiếp tục soạn', style: 'cancel' },
-      { text: 'Hủy bài', style: 'destructive', onPress: resetDraft },
-    ]);
+    snapAlert.confirm({
+      title: 'Hủy bài Snap đang soạn?',
+      message: 'Các thông tin bạn đã nhập sẽ không được lưu.',
+      confirmText: 'Hủy bài',
+      cancelText: 'Tiếp tục soạn',
+      destructive: true,
+      onConfirm: resetDraft,
+    });
   };
 
   const handlePublish = async () => {
     if (!imageUri || isPublishing) {
       if (!imageUri) {
-        Alert.alert('Chưa có ảnh', 'Vui lòng chụp hoặc chọn một bức ảnh Snap.');
+        snapAlert.warning('Chưa có ảnh', 'Vui lòng chụp hoặc chọn một bức ảnh Snap.');
       }
       return;
     }
 
     if (privacy === PrivacyLevel.SpecificFriends && recipientUserIds.length === 0) {
-      Alert.alert('Chưa chọn bạn bè', 'Vui lòng chọn ít nhất một người bạn để gửi Snap.');
+      snapAlert.warning('Chưa chọn bạn bè', 'Vui lòng chọn ít nhất một người bạn để gửi Snap.');
       return;
     }
 
@@ -269,7 +263,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
           refreshTimestamp: Date.now(),
         });
       } else {
-        Alert.alert('Lỗi', postRes.Message || 'Không thể đăng Snap.');
+        snapAlert.error('Không thể đăng Snap', postRes.Message || 'Vui lòng thử lại sau.');
       }
     } catch (error: unknown) {
       console.error('Publish error:', error);
@@ -282,7 +276,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
         err?.response?.data?.message ||
         err?.message ||
         'Đã xảy ra lỗi trong quá trình tải ảnh và đăng bài.';
-      Alert.alert('Thất bại', serverMsg);
+      snapAlert.error('Đăng bài thất bại', serverMsg);
     } finally {
       setIsPublishing(false);
     }

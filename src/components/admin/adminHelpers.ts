@@ -1,8 +1,8 @@
-import { Alert, Platform } from 'react-native';
 import { toBigInt } from '../../utils/permissionEngine';
+import { snapAlert } from '../../utils/snapAlert';
 
 /**
- * Cross-platform confirmation dialog (works on iOS, Android, and React Native Web).
+ * Cross-platform SnapLife-styled confirmation dialog (iOS, Android, and Web).
  */
 export function confirmDialog(
   title: string,
@@ -11,21 +11,14 @@ export function confirmDialog(
   onConfirm: () => void,
   destructive = true
 ): void {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
-    return;
-  }
-
-  Alert.alert(title, message, [
-    { text: 'Hủy', style: 'cancel' },
-    {
-      text: confirmLabel,
-      style: destructive ? 'destructive' : 'default',
-      onPress: onConfirm,
-    },
-  ]);
+  snapAlert.confirm({
+    title,
+    message,
+    confirmText: confirmLabel,
+    cancelText: 'Hủy',
+    destructive,
+    onConfirm,
+  });
 }
 
 /**

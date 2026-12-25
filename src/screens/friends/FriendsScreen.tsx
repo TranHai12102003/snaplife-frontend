@@ -10,8 +10,6 @@ import {
   RefreshControl,
   Modal,
   Pressable,
-  Alert,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -47,20 +45,19 @@ import { relationshipApi } from '../../api/relationshipApi';
 import { FriendRequestItemVModel, UserSummaryVModel } from '../../types/user.types';
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import { snapAlert } from '../../utils/snapAlert';
 
 type FriendsTab = 'requests' | 'friends';
 
 const confirmAction = (title: string, message: string, onConfirm: () => void) => {
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`)) {
-      onConfirm();
-    }
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Hủy', style: 'cancel' },
-    { text: 'Xác nhận', style: 'destructive', onPress: onConfirm },
-  ]);
+  snapAlert.confirm({
+    title,
+    message,
+    confirmText: 'Xác nhận',
+    cancelText: 'Hủy',
+    destructive: true,
+    onConfirm,
+  });
 };
 
 export const FriendsScreen: React.FC = () => {
