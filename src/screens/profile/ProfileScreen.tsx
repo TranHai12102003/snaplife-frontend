@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -64,6 +64,7 @@ export const ProfileScreen: React.FC = () => {
   const [myPosts, setMyPosts] = useState<PostDetailVModel[]>([]);
   const [totalRecords, setTotalRecords] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const currentPageRef = useRef(1);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -78,13 +79,32 @@ export const ProfileScreen: React.FC = () => {
   const loadMyPosts = useCallback(async (userId: string, page: number = 1) => {
     setIsLoadingPosts(true);
     try {
+      const targetPage = Math.max(1, page);
       const res = await postApi.getUserPosts(userId, {
-        PageNumber: page,
+        PageNumber: targetPage,
         PageSize: PAGE_SIZE,
       });
-      setMyPosts(res.Records || []);
-      setTotalRecords(res.TotalRecords || 0);
-      setCurrentPage(page);
+      const records = res.Records || [];
+      const total = res.TotalRecords || 0;
+
+      // If user deleted the last item on page > 1, step back cleanly to the previous page
+      if (records.length === 0 && targetPage > 1 && total > 0) {
+        const fallbackPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        const prevRes = await postApi.getUserPosts(userId, {
+          PageNumber: fallbackPage,
+          PageSize: PAGE_SIZE,
+        });
+        setMyPosts(prevRes.Records || []);
+        setTotalRecords(prevRes.TotalRecords || 0);
+        currentPageRef.current = fallbackPage;
+        setCurrentPage(fallbackPage);
+        return;
+      }
+
+      setMyPosts(records);
+      setTotalRecords(total);
+      currentPageRef.current = targetPage;
+      setCurrentPage(targetPage);
     } catch (e) {
       console.warn('Failed to load user posts:', e);
     } finally {
@@ -118,7 +138,8 @@ export const ProfileScreen: React.FC = () => {
       try {
         await refreshProfile();
         if (user?.Id) {
-          await Promise.all([loadProfileStats(user.Id), loadMyPosts(user.Id, 1)]);
+          const targetPage = refresh ? 1 : currentPageRef.current;
+          await Promise.all([loadProfileStats(user.Id), loadMyPosts(user.Id, targetPage)]);
         }
       } finally {
         setIsRefreshing(false);
@@ -269,10 +290,10 @@ export const ProfileScreen: React.FC = () => {
                 navigation.navigate('Friends');
               }}
               accessibilityRole="button"
-              accessibilityLabel={`${friendsCount} bạn thân, chạm để mở danh sách bạn bè`}
+              accessibilityLabel={`${friendsCount} bạn bè, chạm để mở danh sách bạn bè`}
             >
               <Text style={[styles.statNumber, tabularNums]}>{friendsCount}</Text>
-              <Text style={styles.statLabel}>Bạn thân</Text>
+              <Text style={styles.statLabel}>Bạn bè</Text>
             </TouchableOpacity>
 
             <View style={styles.statDivider} />

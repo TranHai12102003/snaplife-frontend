@@ -149,39 +149,36 @@ export const ExpenseDashboardScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={commonStyles.screenContainer} edges={['top']}>
-      {/* Header with Period Switcher & Month Selector */}
+      {/* Header with Quick Actions, Period Switcher & Month Selector */}
       <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <Text style={typography.h2}>Chi tiêu thị giác</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              onPress={() => {
-                haptics.light();
-                setIsCategoryModalOpen(true);
-              }}
-              style={styles.headerPillBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Quản lý danh mục chi tiêu"
-              hitSlop={touchTarget.hitSlopSm}
-            >
-              <Tag color={colors.primary} size={15} />
-              <Text style={styles.headerPillText}>Danh mục</Text>
-            </TouchableOpacity>
+        <View style={styles.headerActionsRow}>
+          <TouchableOpacity
+            onPress={() => {
+              haptics.light();
+              setIsCategoryModalOpen(true);
+            }}
+            style={styles.headerActionBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Quản lý danh mục chi tiêu"
+            hitSlop={touchTarget.hitSlopSm}
+          >
+            <Tag color={colors.primary} size={16} />
+            <Text style={styles.headerActionText}>Danh mục</Text>
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              onPress={() => {
-                haptics.light();
-                navigation.navigate('ExpenseHistory');
-              }}
-              style={styles.headerPillBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Xem toàn bộ lịch sử chi tiêu"
-              hitSlop={touchTarget.hitSlopSm}
-            >
-              <History color={colors.text} size={15} />
-              <Text style={styles.headerPillText}>Lịch sử</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            onPress={() => {
+              haptics.light();
+              navigation.navigate('ExpenseHistory');
+            }}
+            style={styles.headerActionBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Xem toàn bộ lịch sử chi tiêu"
+            hitSlop={touchTarget.hitSlopSm}
+          >
+            <History color={colors.text} size={16} />
+            <Text style={styles.headerActionText}>Lịch sử</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Period Segmented Tabs */}
@@ -412,32 +409,27 @@ const styles = StyleSheet.create({
     maxWidth: 540,
     alignSelf: 'center',
   },
-  headerTopRow: {
+  headerActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    gap: 8,
+    gap: 10,
+    marginBottom: 10,
   },
-  headerActions: {
+  headerActionBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  headerPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    height: 36,
-    borderRadius: radii.pill,
+    justifyContent: 'center',
+    gap: 7,
+    height: 40,
+    borderRadius: radii.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  headerPillText: {
+  headerActionText: {
     color: colors.text,
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '700',
   },
   viewAllBtn: {

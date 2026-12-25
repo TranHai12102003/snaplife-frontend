@@ -6,14 +6,12 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
-  Switch,
   KeyboardAvoidingView,
   Platform,
-  Alert,
   Pressable,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { X, Camera, MapPin, Lock } from 'lucide-react-native';
+import { X, Camera, MapPin } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
@@ -44,7 +42,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [lastName, setLastName] = useState('');
   const [bio, setBio] = useState('');
   const [address, setAddress] = useState('');
-  const [isPrivate, setIsPrivate] = useState(false);
 
   const [pickedAvatarUri, setPickedAvatarUri] = useState<string | null>(null);
   const [pickedAvatarName, setPickedAvatarName] = useState('avatar.jpg');
@@ -65,7 +62,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       setLastName(profile?.LastName ?? fallbackLast);
       setBio(profile?.Bio ?? fallbackUser?.Bio ?? '');
       setAddress(profile?.Address ?? '');
-      setIsPrivate(Boolean(profile?.IsPrivate));
       setPickedAvatarUri(null);
       setErrorMsg('');
     }
@@ -102,7 +98,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         LastName: lastName.trim(),
         Bio: bio.trim(),
         Address: address.trim(),
-        IsPrivate: isPrivate,
         ...(uploadedAvatarUrl ? { AvatarUrl: uploadedAvatarUrl } : {}),
       });
 
@@ -143,7 +138,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
       >
         <Pressable style={styles.dismissArea} onPress={onClose} />
         <View style={styles.sheet}>
@@ -236,23 +231,6 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               onChangeText={setAddress}
               leftIcon={<MapPin color={colors.textSecondary} size={18} />}
             />
-
-            {/* Private Account Toggle */}
-            <View style={styles.privateRow}>
-              <View style={[commonStyles.row, commonStyles.flex1, { gap: 10 }]}>
-                <Lock color={colors.primary} size={18} />
-                <View style={commonStyles.flex1}>
-                  <Text style={styles.privateTitle}>Tài khoản riêng tư</Text>
-                  <Text style={styles.privateSub}>Chỉ bạn bè mới nhìn thấy khoảnh khắc của bạn</Text>
-                </View>
-              </View>
-              <Switch
-                value={isPrivate}
-                onValueChange={setIsPrivate}
-                trackColor={{ false: colors.surfaceLight, true: colors.primary }}
-                thumbColor={colors.text}
-              />
-            </View>
 
             <Button
               title="Lưu thay đổi"
@@ -380,26 +358,5 @@ const styles = StyleSheet.create({
   bioInput: {
     minHeight: 72,
     textAlignVertical: 'top',
-  },
-  privateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    marginBottom: spacing.base,
-  },
-  privateTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  privateSub: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
   },
 });

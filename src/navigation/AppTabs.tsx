@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Users, Camera, Wallet, MessageCircle } from 'lucide-react-native';
-import { colors, radii } from '../theme';
+import { colors, fonts, radii } from '../theme';
 import { FeedScreen } from '../screens/feed/FeedScreen';
 import { SquadListScreen } from '../screens/squad/SquadListScreen';
 import { SnapCameraScreen } from '../screens/camera/SnapCameraScreen';
@@ -140,8 +140,8 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   tabLabel: {
+    fontFamily: fonts.bold,
     fontSize: 11,
-    fontWeight: '700',
     marginTop: 2,
   },
   tabIconWrapper: {
@@ -167,9 +167,9 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   tabBadgeText: {
+    fontFamily: fonts.extraBold,
     color: colors.text,
     fontSize: 9.5,
-    fontWeight: '800',
   },
   tabIconWrapperActive: {
     backgroundColor: colors.primaryTint,

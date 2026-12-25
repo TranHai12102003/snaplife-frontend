@@ -32,6 +32,7 @@ import { postApi } from '../../api/postApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
 import { formatNumericInput } from '../../utils/formatters';
 import {
+  CAPTION_EFFECTIVE_FONT_SIZE,
   DEFAULT_CAPTION_MAX_WIDTH,
   fitCaptionToSingleLine,
 } from '../../utils/captionWidth';
@@ -101,7 +102,11 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
   };
 
   const handleCaptionChange = (raw: string) => {
-    const { text, exceeded } = fitCaptionToSingleLine(raw, DEFAULT_CAPTION_MAX_WIDTH, 14);
+    const { text, exceeded } = fitCaptionToSingleLine(
+      raw,
+      DEFAULT_CAPTION_MAX_WIDTH,
+      CAPTION_EFFECTIVE_FONT_SIZE
+    );
     if (exceeded) {
       triggerCaptionLimitShake();
     }
@@ -113,7 +118,11 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
       if (categories.length === 0) fetchCategories();
       if (post) {
         setContent(
-          fitCaptionToSingleLine(post.Content || '', DEFAULT_CAPTION_MAX_WIDTH, 14).text
+          fitCaptionToSingleLine(
+            post.Content || '',
+            DEFAULT_CAPTION_MAX_WIDTH,
+            CAPTION_EFFECTIVE_FONT_SIZE
+          ).text
         );
         setLocationName(post.LocationName || '');
         setLatitude(post.Latitude);
@@ -151,7 +160,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
       const trimmedCaption = fitCaptionToSingleLine(
         content,
         DEFAULT_CAPTION_MAX_WIDTH,
-        14
+        CAPTION_EFFECTIVE_FONT_SIZE
       ).text.trim();
       const nextRecipients =
         privacy === PrivacyLevel.SpecificFriends ? recipientUserIds : undefined;
@@ -215,7 +224,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.backdrop}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
       >
         <Pressable style={styles.dismissArea} onPress={onClose} />
         <View style={styles.sheet}>

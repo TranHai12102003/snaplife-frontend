@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { colors } from './colors';
+import { fonts } from './fonts';
 import { radii, spacing } from './spacing';
 
 export const commonStyles = StyleSheet.create({
@@ -38,9 +39,9 @@ export const commonStyles = StyleSheet.create({
     alignSelf: 'center',
   },
   screenHeaderTitle: {
+    fontFamily: fonts.extraBold,
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: '800',
     color: colors.text,
     letterSpacing: -0.2,
   },
@@ -89,6 +90,7 @@ export const commonStyles = StyleSheet.create({
     marginBottom: spacing.base,
   },
   errorBannerText: {
+    fontFamily: fonts.regular,
     color: colors.error,
     fontSize: 13,
     lineHeight: 18,
@@ -106,9 +108,9 @@ export const commonStyles = StyleSheet.create({
     borderColor: colors.photoPillBorder,
   },
   pillBadgeText: {
+    fontFamily: fonts.bold,
     color: colors.primary,
     fontSize: 12,
-    fontWeight: '700',
   },
 
   // Dividers

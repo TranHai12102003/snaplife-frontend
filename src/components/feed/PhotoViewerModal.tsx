@@ -1,12 +1,10 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
-  Animated,
-  PanResponder,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -14,7 +12,7 @@ import { X, MapPin } from 'lucide-react-native';
 import { PostDetailVModel } from '../../types/post.types';
 import { colors, spacing, touchTarget } from '../../theme';
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
-import { haptics } from '../../utils/haptics';
+import { ZoomableImage } from '../common/ZoomableImage';
 
 interface PhotoViewerModalProps {
   visible: boolean;
@@ -27,47 +25,6 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   post,
   onClose,
 }) => {
-  const translateY = useRef(new Animated.Value(0)).current;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-
-  useEffect(() => {
-    if (visible) {
-      translateY.setValue(0);
-    }
-  }, [visible, translateY]);
-
-  const dismiss = () => {
-    Animated.timing(translateY, {
-      toValue: 320,
-      duration: 160,
-      useNativeDriver: true,
-    }).start(() => onCloseRef.current());
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_evt, g) =>
-        Math.abs(g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_evt, g) => {
-        translateY.setValue(g.dy);
-      },
-      onPanResponderRelease: (_evt, g) => {
-        if (Math.abs(g.dy) > 100 || Math.abs(g.vy) > 0.8) {
-          haptics.light();
-          dismiss();
-        } else {
-          Animated.spring(translateY, {
-            toValue: 0,
-            friction: 7,
-            useNativeDriver: true,
-          }).start();
-        }
-      },
-    })
-  ).current;
-
   if (!post) return null;
 
   const mediaUrl = post.Medias?.[0]?.FileUrl
@@ -109,20 +66,10 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
             </TouchableOpacity>
           </View>
 
-          {/* Draggable Full-Screen Image */}
-          <Animated.View
-            {...panResponder.panHandlers}
-            style={[styles.imageStage, { transform: [{ translateY }] }]}
-          >
-            {mediaUrl ? (
-              <Image
-                source={{ uri: mediaUrl }}
-                style={styles.fullImage}
-                contentFit="contain"
-                cachePolicy="memory-disk"
-              />
-            ) : null}
-          </Animated.View>
+          {/* Zoomable Full-Screen Image (Pinch 1x-4x, Pan, Double-Tap, Swipe to Dismiss at 1x) */}
+          <View style={styles.imageStage}>
+            {mediaUrl ? <ZoomableImage uri={mediaUrl} onSwipeDismiss={onClose} /> : null}
+          </View>
 
           {/* Bottom Metadata Overlay */}
           <View style={styles.bottomBar}>
@@ -155,6 +102,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.base,
     paddingVertical: 10,
+    zIndex: 10,
   },
   authorRow: {
     flexDirection: 'row',
@@ -198,14 +146,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  fullImage: {
-    width: '100%',
-    height: '100%',
-  },
   bottomBar: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.base,
     gap: 8,
+    zIndex: 10,
   },
   locationRow: {
     flexDirection: 'row',
