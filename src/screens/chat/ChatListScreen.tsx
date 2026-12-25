@@ -252,7 +252,7 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
               </Text>
               <Text style={styles.emptySubtitle}>
                 Trả lời trực tiếp từ ô nhắn tin dưới ảnh Snap của bạn bè trên Bảng tin, hoặc bấm
-                "Nhắn mới" để mở trò chuyện 1-1.
+                "Nhắn mới" để mở trò chuyện.
               </Text>
 
               <View style={styles.hintList}>

@@ -56,10 +56,12 @@ export const postApi = {
 
   reactToPost: async (
     postId: number,
-    reactionType: ReactionType
+    reactionType: ReactionType,
+    emoji?: string
   ): Promise<ReactionActionResponse> => {
     const response = await apiClient.post<ReactionActionResponse>(`/api/Reaction/React/${postId}`, {
       Type: reactionType,
+      ...(emoji ? { Emoji: emoji } : {}),
     });
     return response.data;
   },

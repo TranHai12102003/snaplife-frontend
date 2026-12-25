@@ -51,6 +51,10 @@ import { colors, commonStyles, radii, spacing, touchTarget } from '../../theme';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
+import {
+  reactionTypeToEmoji,
+  resolvePostUserEmoji,
+} from '../../constants/reactions';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -151,17 +155,28 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
                 TopReactions: Array.isArray(payload.TopReactions)
                   ? payload.TopReactions
                   : p.TopReactions,
+                TopReactionEmojis: Array.isArray(payload.TopReactionEmojis)
+                  ? payload.TopReactionEmojis
+                  : p.TopReactionEmojis,
               };
             }
             return {
               ...p,
               LikeCount: 0,
               TopReactions: [],
+              TopReactionEmojis: [],
               UserReaction: isSelfActor
                 ? payload.IsReacted
                   ? payload.CurrentReaction ?? null
                   : null
                 : p.UserReaction,
+              UserReactionEmoji: isSelfActor
+                ? payload.IsReacted
+                  ? payload.CurrentReactionEmoji ??
+                    reactionTypeToEmoji(payload.CurrentReaction) ??
+                    null
+                  : null
+                : p.UserReactionEmoji,
             };
           })
         );
@@ -327,48 +342,60 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   }, [isLoading, isRefreshing, isLoadingMore, hasMore, page, fetchFeed, filter]);
 
   // Stable callback (uses postsRef) so React.memo(PostCard) does not re-render siblings
-  const handleReact = useCallback(async (postId: number, reactionType: ReactionType) => {
-    const snapshot = postsRef.current;
-    const target = snapshot.find((p) => p.Id === postId);
-    // Strict Locket rule: post owners cannot react to their own posts
-    if (!target || target.IsOwner) return;
+  const handleReact = useCallback(
+    async (postId: number, reactionType: ReactionType, emoji?: string) => {
+      const snapshot = postsRef.current;
+      const target = snapshot.find((p) => p.Id === postId);
+      // Strict Locket rule: post owners cannot react to their own posts
+      if (!target || target.IsOwner) return;
 
-    setPosts((prev) =>
-      prev.map((p) => {
-        if (p.Id !== postId) return p;
-        const isUnreacting = p.UserReaction === reactionType;
-        return {
-          ...p,
-          UserReaction: isUnreacting ? null : reactionType,
-          LikeCount: 0,
-          TopReactions: [],
-        };
-      })
-    );
+      const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || '❤️';
 
-    try {
-      const res = await postApi.reactToPost(postId, reactionType);
-      if (res.IsSuccess) {
-        setPosts((prev) =>
-          prev.map((p) =>
-            p.Id === postId
-              ? {
-                  ...p,
-                  UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
-                  LikeCount: 0,
-                  TopReactions: [],
-                }
-              : p
-          )
-        );
-      } else {
+      setPosts((prev) =>
+        prev.map((p) => {
+          if (p.Id !== postId) return p;
+          const prevEmoji = resolvePostUserEmoji(p.UserReactionEmoji, p.UserReaction);
+          const isUnreacting = prevEmoji === targetEmoji;
+          return {
+            ...p,
+            UserReaction: isUnreacting ? null : reactionType,
+            UserReactionEmoji: isUnreacting ? null : targetEmoji,
+            LikeCount: 0,
+            TopReactions: [],
+            TopReactionEmojis: [],
+          };
+        })
+      );
+
+      try {
+        const res = await postApi.reactToPost(postId, reactionType, targetEmoji);
+        if (res.IsSuccess) {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.Id === postId
+                ? {
+                    ...p,
+                    UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
+                    UserReactionEmoji: res.IsReacted
+                      ? res.CurrentReactionEmoji ?? targetEmoji
+                      : null,
+                    LikeCount: 0,
+                    TopReactions: [],
+                    TopReactionEmojis: [],
+                  }
+                : p
+            )
+          );
+        } else {
+          setPosts(snapshot);
+        }
+      } catch (error) {
+        console.warn('Failed to submit reaction:', error);
         setPosts(snapshot);
       }
-    } catch (error) {
-      console.warn('Failed to submit reaction:', error);
-      setPosts(snapshot);
-    }
-  }, []);
+    },
+    []
+  );
 
   const handleReactionPress = useCallback((id: number) => {
     setSelectedReactionPostId(id);

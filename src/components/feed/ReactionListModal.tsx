@@ -18,7 +18,12 @@ import { ReactionUserItem } from '../../types/post.types';
 import { colors, radii, tabularNums, touchTarget, typography } from '../../theme';
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
-import { REACTION_EMOJIS } from '../../constants/reactions';
+import {
+  areSameEmoji,
+  canonicalizeEmoji,
+  emojiCanonicalKey,
+  reactionTypeToEmoji,
+} from '../../constants/reactions';
 import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 
 interface ReactionListModalProps {
@@ -36,7 +41,7 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
 }) => {
   const [reactions, setReactions] = useState<ReactionUserItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedTab, setSelectedTab] = useState<number | 'all'>('all');
+  const [selectedTab, setSelectedTab] = useState<string>('all');
 
   const sheetTranslateY = useRef(new Animated.Value(0)).current;
   const onCloseRef = useRef(onClose);
@@ -123,28 +128,41 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
     }
   };
 
-  const reactionCounts = reactions.reduce<Record<number, number>>((acc, item) => {
-    acc[item.Type] = (acc[item.Type] || 0) + 1;
-    return acc;
-  }, {});
+  const resolveItemEmoji = (item: ReactionUserItem): string => {
+    if (item.Emoji && item.Emoji.trim()) return canonicalizeEmoji(item.Emoji);
+    return reactionTypeToEmoji(item.Type) || '\u2764\uFE0F';
+  };
 
-  const activeTabs: { key: number | 'all'; label: string; count: number }[] = [
+  const reactionGroups = reactions.reduce<Record<string, { display: string; count: number }>>(
+    (acc, item) => {
+      const display = resolveItemEmoji(item);
+      const key = emojiCanonicalKey(display);
+      if (!acc[key]) {
+        acc[key] = { display, count: 0 };
+      }
+      acc[key].count += 1;
+      return acc;
+    },
+    {}
+  );
+
+  const sortedEmojis = Object.values(reactionGroups)
+    .sort((a, b) => b.count - a.count)
+    .map(({ display, count }) => ({ key: display, label: display, count }));
+
+  const activeTabs: { key: string; label: string; count: number }[] = [
     { key: 'all', label: 'Tất cả', count: reactions.length },
-    ...REACTION_EMOJIS.filter((r) => (reactionCounts[r.type] || 0) > 0).map((r) => ({
-      key: r.type,
-      label: r.emoji,
-      count: reactionCounts[r.type],
-    })),
+    ...sortedEmojis,
   ];
 
   const filteredReactions =
     selectedTab === 'all'
       ? reactions
-      : reactions.filter((item) => item.Type === selectedTab);
+      : reactions.filter((item) => areSameEmoji(resolveItemEmoji(item), selectedTab));
 
   const renderItem = ({ item }: { item: ReactionUserItem }) => {
     const avatarUrl = item.User?.AvatarUrl ? getFullMediaUrl(item.User.AvatarUrl) : null;
-    const emojiInfo = REACTION_EMOJIS.find((r) => r.type === item.Type);
+    const displayEmoji = resolveItemEmoji(item);
 
     return (
       <View style={styles.userRow}>
@@ -159,7 +177,7 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
             </View>
           )}
           <View style={styles.userReactionBadge}>
-            <Text style={styles.userReactionEmoji}>{emojiInfo?.emoji || '❤️'}</Text>
+            <Text style={styles.userReactionEmoji}>{displayEmoji}</Text>
           </View>
         </View>
 

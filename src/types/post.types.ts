@@ -62,12 +62,15 @@ export interface PostDetailVModel {
   ShareCount: number;
   IsOwner: boolean;
   UserReaction?: ReactionType | null;
+  UserReactionEmoji?: string | null;
   TopReactions?: ReactionType[];
+  TopReactionEmojis?: string[];
 }
 
 export interface ReactionUserItem {
   Id: number;
   Type: ReactionType;
+  Emoji?: string | null;
   CreatedDate?: string;
   User: UserSummary;
 }
@@ -77,8 +80,10 @@ export interface ReactionActionResponse {
   Message?: string | null;
   IsReacted: boolean;
   CurrentReaction?: ReactionType | null;
+  CurrentReactionEmoji?: string | null;
   TotalReactions: number;
   TopReactions?: ReactionType[];
+  TopReactionEmojis?: string[];
 }
 
 export interface PostCreateRequest {

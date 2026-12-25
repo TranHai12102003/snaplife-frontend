@@ -41,8 +41,10 @@ export interface PostReactionUpdatedEvent {
   ActorId: string;
   IsReacted: boolean;
   CurrentReaction?: ReactionType | null;
+  CurrentReactionEmoji?: string | null;
   TotalReactions: number;
   TopReactions: ReactionType[];
+  TopReactionEmojis?: string[];
   UpdatedAtUtc: string;
 }
 
