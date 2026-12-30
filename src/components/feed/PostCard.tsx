@@ -26,6 +26,7 @@ import { PostDetailVModel, PrivacyLevel, ReactionType } from '../../types/post.t
 import { colors, radii, tabularNums, touchTarget } from '../../theme';
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
 import { getLocalPostPreview } from '../../utils/localMediaCache';
+import { Avatar } from '../common/Avatar';
 import { EmojiPickerModal } from './EmojiPickerModal';
 import { EmojiBurstOverlay, EmojiBurstTrigger } from './EmojiBurstOverlay';
 import {
@@ -88,9 +89,6 @@ const PostCardComponent: React.FC<PostCardProps> = ({
   const rawMediaUrl = post.Medias?.[0]?.FileUrl ?? null;
   const mediaUrl = rawMediaUrl ? getFullMediaUrl(rawMediaUrl, 'feed') : null;
   const localPreviewUri = getLocalPostPreview(post.Id, rawMediaUrl);
-  const authorAvatar = post.Author?.AvatarUrl
-    ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
-    : null;
   const authorDisplayName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
   const activeUserEmoji = resolvePostUserEmoji(post.UserReactionEmoji, post.UserReaction);
 
@@ -365,19 +363,12 @@ const PostCardComponent: React.FC<PostCardProps> = ({
         {/* Centered Author + Time Meta Row directly below photo */}
         <View style={styles.locketMetaBlock}>
           <View style={styles.locketMetaPrimaryRow}>
-            {authorAvatar ? (
-              <Image
-                source={{ uri: authorAvatar }}
-                style={styles.locketMetaAvatar}
-                cachePolicy="memory-disk"
-              />
-            ) : (
-              <View style={[styles.locketMetaAvatar, styles.avatarPlaceholder]}>
-                <Text style={styles.locketMetaAvatarInitial}>
-                  {authorDisplayName[0]?.toUpperCase() || 'S'}
-                </Text>
-              </View>
-            )}
+            <Avatar
+              uri={post.Author?.AvatarUrl}
+              name={authorDisplayName}
+              size={32}
+              borderColor={post.Author?.AvatarUrl ? undefined : colors.border}
+            />
 
             <Text style={styles.locketMetaAuthorName} numberOfLines={1}>
               {post.IsOwner ? 'Bạn' : authorDisplayName}
@@ -660,23 +651,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 9,
     maxWidth: '100%',
-  },
-  locketMetaAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-  },
-  avatarPlaceholder: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  locketMetaAvatarInitial: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '800',
   },
   locketMetaAuthorName: {
     color: colors.text,

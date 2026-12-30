@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -19,23 +19,18 @@ import {
   commonStyles,
   radii,
   spacing,
-  tabularNums,
   touchTarget,
   typography,
 } from '../../theme';
 import { Button } from '../common/Button';
-import { CategoryIcon } from '../common/CategoryIcon';
 import { LocationPickerInput } from '../common/LocationPickerInput';
+import { ExpenseFieldsForm } from '../expense/ExpenseFieldsForm';
 import { AudiencePickerStrip } from './AudiencePickerStrip';
 import { PostDetailVModel, PrivacyLevel } from '../../types/post.types';
 import { postApi } from '../../api/postApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
-import { formatNumericInput } from '../../utils/formatters';
-import {
-  CAPTION_EFFECTIVE_FONT_SIZE,
-  DEFAULT_CAPTION_MAX_WIDTH,
-  fitCaptionToSingleLine,
-} from '../../utils/captionWidth';
+import { useSingleLineCaption } from '../../hooks/useSingleLineCaption';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { haptics } from '../../utils/haptics';
 
 interface EditPostModalProps {
@@ -44,13 +39,6 @@ interface EditPostModalProps {
   onClose: () => void;
   onSaved: (updated: PostDetailVModel) => void;
 }
-
-const QUICK_AMOUNTS = [
-  { label: '+10k', value: 10_000 },
-  { label: '+25k', value: 25_000 },
-  { label: '+50k', value: 50_000 },
-  { label: '+100k', value: 100_000 },
-];
 
 export const EditPostModal: React.FC<EditPostModalProps> = ({
   visible,
@@ -61,7 +49,6 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
   const categories = useExpenseStore((state) => state.categories);
   const fetchCategories = useExpenseStore((state) => state.fetchCategories);
 
-  const [content, setContent] = useState('');
   const [locationName, setLocationName] = useState('');
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
@@ -73,57 +60,21 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [captionLimitWarning, setCaptionLimitWarning] = useState(false);
 
-  const captionShakeX = useRef(new Animated.Value(0)).current;
-  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-    };
-  }, []);
-
-  const triggerCaptionLimitShake = () => {
-    haptics.medium();
-    setCaptionLimitWarning(true);
-    if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-    warningTimerRef.current = setTimeout(() => setCaptionLimitWarning(false), 260);
-
-    captionShakeX.stopAnimation();
-    captionShakeX.setValue(0);
-    Animated.sequence([
-      Animated.timing(captionShakeX, { toValue: -7, duration: 42, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 7, duration: 42, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: -5, duration: 40, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 5, duration: 40, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 0, duration: 46, useNativeDriver: true }),
-    ]).start();
-  };
-
-  const handleCaptionChange = (raw: string) => {
-    const { text, exceeded } = fitCaptionToSingleLine(
-      raw,
-      DEFAULT_CAPTION_MAX_WIDTH,
-      CAPTION_EFFECTIVE_FONT_SIZE
-    );
-    if (exceeded) {
-      triggerCaptionLimitShake();
-    }
-    setContent(text);
-  };
+  const {
+    caption: content,
+    captionLimitWarning,
+    captionShakeX,
+    handleCaptionChange,
+    resetCaption,
+    getTrimmedCaption,
+  } = useSingleLineCaption();
 
   useEffect(() => {
     if (visible) {
       if (categories.length === 0) fetchCategories();
       if (post) {
-        setContent(
-          fitCaptionToSingleLine(
-            post.Content || '',
-            DEFAULT_CAPTION_MAX_WIDTH,
-            CAPTION_EFFECTIVE_FONT_SIZE
-          ).text
-        );
+        resetCaption(post.Content || '');
         setLocationName(post.LocationName || '');
         setLatitude(post.Latitude);
         setLongitude(post.Longitude);
@@ -138,7 +89,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
         setErrorMsg('');
       }
     }
-  }, [visible, post, categories.length, fetchCategories]);
+  }, [visible, post, categories.length, fetchCategories, resetCaption]);
 
   const parsedAmount = amountRaw ? parseInt(amountRaw, 10) : 0;
 
@@ -157,11 +108,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
       const trimmedLocation = locationName.trim() || undefined;
       const finalLat = trimmedLocation ? latitude : undefined;
       const finalLng = trimmedLocation ? longitude : undefined;
-      const trimmedCaption = fitCaptionToSingleLine(
-        content,
-        DEFAULT_CAPTION_MAX_WIDTH,
-        CAPTION_EFFECTIVE_FONT_SIZE
-      ).text.trim();
+      const trimmedCaption = getTrimmedCaption();
       const nextRecipients =
         privacy === PrivacyLevel.SpecificFriends ? recipientUserIds : undefined;
 
@@ -205,16 +152,7 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
         setErrorMsg(res.Message || 'Không thể cập nhật bài Snap.');
       }
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { Message?: string; message?: string } };
-        message?: string;
-      };
-      setErrorMsg(
-        err?.response?.data?.Message ||
-          err?.response?.data?.message ||
-          err?.message ||
-          'Đã xảy ra lỗi khi lưu bài Snap.'
-      );
+      setErrorMsg(extractApiErrorMessage(error, 'Đã xảy ra lỗi khi lưu bài Snap.'));
     } finally {
       setIsSaving(false);
     }
@@ -320,80 +258,16 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
 
             {isExpense ? (
               <View style={styles.expenseBox}>
-                <Text style={styles.label}>Số tiền (VND)</Text>
-                <View style={styles.amountWrap}>
-                  <TextInput
-                    value={formatNumericInput(amountRaw)}
-                    onChangeText={(t) => setAmountRaw(t.replace(/[^0-9]/g, ''))}
-                    placeholder="0"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="numeric"
-                    style={[styles.amountInput, tabularNums]}
-                  />
-                  <Text style={styles.currencyLabel}>VND</Text>
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.quickRow}
-                  style={{ marginBottom: spacing.md }}
-                >
-                  {QUICK_AMOUNTS.map((chip) => (
-                    <TouchableOpacity
-                      key={chip.label}
-                      style={styles.quickChip}
-                      onPress={() => setAmountRaw(String((parsedAmount || 0) + chip.value))}
-                    >
-                      <Text style={[styles.quickChipText, tabularNums]}>{chip.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  {parsedAmount > 0 ? (
-                    <TouchableOpacity
-                      style={[styles.quickChip, styles.clearChip]}
-                      onPress={() => setAmountRaw('')}
-                    >
-                      <Text style={styles.clearChipText}>Xóa</Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </ScrollView>
-
-                <Text style={styles.label}>Tên món / Nội dung</Text>
-                <TextInput
-                  value={foodName}
-                  onChangeText={setFoodName}
-                  placeholder="Ví dụ: Bún bò Huế, Cà phê sữa đá..."
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.textInput}
+                <ExpenseFieldsForm
+                  amountRaw={amountRaw}
+                  onChangeAmountRaw={setAmountRaw}
+                  foodName={foodName}
+                  onChangeFoodName={setFoodName}
+                  categories={categories}
+                  selectedCategoryId={selectedCategoryId}
+                  onSelectCategoryId={setSelectedCategoryId}
+                  foodPlaceholder="Ví dụ: Bún bò Huế, Cà phê sữa đá..."
                 />
-
-                <Text style={styles.label}>Danh mục</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.quickRow}
-                  style={{ marginBottom: spacing.md }}
-                >
-                  {categories.map((cat) => {
-                    const selected = selectedCategoryId === cat.Id;
-                    return (
-                      <TouchableOpacity
-                        key={cat.Id}
-                        style={[styles.catPill, selected && styles.catPillActive]}
-                        onPress={() => setSelectedCategoryId(cat.Id)}
-                      >
-                        <CategoryIcon
-                          name={cat.Name}
-                          color={selected ? colors.primary : undefined}
-                          size={15}
-                        />
-                        <Text style={[styles.catText, selected && styles.catTextActive]}>
-                          {cat.Name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
               </View>
             ) : null}
 
@@ -507,89 +381,5 @@ const styles = StyleSheet.create({
   },
   expenseBox: {
     marginTop: 4,
-  },
-  amountWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 14,
-    height: 54,
-    marginBottom: 10,
-  },
-  amountInput: {
-    flex: 1,
-    color: colors.primary,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  currencyLabel: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  quickRow: {
-    gap: 8,
-  },
-  quickChip: {
-    paddingHorizontal: 13,
-    height: 34,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  quickChipText: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  clearChip: {
-    backgroundColor: colors.oweBg,
-    borderColor: 'rgba(251, 113, 133, 0.35)',
-  },
-  clearChipText: {
-    color: colors.owe,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  textInput: {
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    height: 48,
-    color: colors.text,
-    fontSize: 14,
-    marginBottom: spacing.md,
-  },
-  catPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 38,
-    paddingHorizontal: 13,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  catPillActive: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
-  },
-  catText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  catTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
   },
 });

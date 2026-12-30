@@ -560,7 +560,7 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Chọn ảnh từ thư viện SnapLife"
         >
-          <ImageIcon color={isRingLightActive ? '#18181B' : colors.text} size={22} />
+          <ImageIcon color={isRingLightActive ? colors.ringLightInk : colors.text} size={22} />
         </TouchableOpacity>
 
         {/* Center: Iconic SnapLife Gold Ring Shutter */}
@@ -586,7 +586,7 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
             >
               {isCapturing ? (
                 <ActivityIndicator
-                  color={isRingLightActive ? '#FFF1DB' : colors.onPrimary}
+                  color={isRingLightActive ? colors.ringLightBg : colors.onPrimary}
                   size="small"
                 />
               ) : null}
@@ -606,7 +606,7 @@ export const SnapLiveCamera: React.FC<SnapLiveCameraProps> = ({
             facing === 'back' ? 'Chuyển sang camera trước' : 'Chuyển sang camera sau'
           }
         >
-          <RefreshCw color={isRingLightActive ? '#18181B' : colors.text} size={22} />
+          <RefreshCw color={isRingLightActive ? colors.ringLightInk : colors.text} size={22} />
         </TouchableOpacity>
       </View>
     </View>
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.white,
   },
   controlDock: {
     width: '100%',
@@ -783,7 +783,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 200, 55, 0.10)',
   },
   shutterOuterRingLight: {
-    borderColor: '#18181B',
+    borderColor: colors.ringLightInk,
     backgroundColor: 'rgba(24, 24, 27, 0.08)',
   },
   shutterInnerCircle: {
@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shutterInnerCircleLight: {
-    backgroundColor: '#18181B',
+    backgroundColor: colors.ringLightInk,
   },
   fallbackBox: {
     width: '100%',

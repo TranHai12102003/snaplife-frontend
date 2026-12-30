@@ -1,4 +1,7 @@
 import { BaseFilterParams } from './common.types';
+import { UserSummaryVModel } from './user.types';
+
+export type UserSummary = UserSummaryVModel;
 
 export enum PrivacyLevel {
   Public = 0,
@@ -14,17 +17,6 @@ export enum ReactionType {
   Wow = 4,
   Sad = 5,
   Angry = 6,
-}
-
-export interface UserSummary {
-  Id: string;
-  UserName?: string;
-  FullName?: string;
-  AvatarUrl?: string;
-  Bio?: string;
-  IsVerified: boolean;
-  IsFollowing: boolean;
-  IsFriend: boolean;
 }
 
 export interface PostMedia {

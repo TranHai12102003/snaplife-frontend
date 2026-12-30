@@ -10,9 +10,9 @@ import {
   Platform,
   Pressable,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { X, Camera, MapPin } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, touchTarget, typography } from '../../theme';
+import { Avatar } from '../common/Avatar';
 import { Input } from '../common/Input';
 import { Button } from '../common/Button';
 import { SnapGalleryModal, PickedGalleryPhoto } from '../common/SnapGalleryModal';
@@ -20,7 +20,7 @@ import { UserProfileVModel } from '../../types/user.types';
 import { MeVModel } from '../../types/auth.types';
 import { userApi } from '../../api/userApi';
 import { mediaApi } from '../../api/mediaApi';
-import { getFullMediaUrl } from '../../utils/formatters';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { haptics } from '../../utils/haptics';
 
 interface EditProfileModalProps {
@@ -109,30 +109,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
         setErrorMsg(res.Message || 'Không thể cập nhật hồ sơ.');
       }
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { Message?: string; message?: string } };
-        message?: string;
-      };
-      setErrorMsg(
-        err?.response?.data?.Message ||
-          err?.response?.data?.message ||
-          err?.message ||
-          'Đã xảy ra lỗi khi lưu hồ sơ.'
-      );
+      setErrorMsg(extractApiErrorMessage(error, 'Đã xảy ra lỗi khi lưu hồ sơ.'));
     } finally {
       setIsSaving(false);
     }
   };
 
-  const resolvedAvatarUrl = profile?.AvatarUrl || fallbackUser?.AvatarUrl;
-  const displayAvatar =
-    pickedAvatarUri || (resolvedAvatarUrl ? getFullMediaUrl(resolvedAvatarUrl) : null);
-  const initial = (
-    firstName?.[0] ||
-    profile?.UserName?.[0] ||
-    fallbackUser?.UserName?.[0] ||
-    'S'
-  ).toUpperCase();
+  const displayAvatarUri =
+    pickedAvatarUri || profile?.AvatarUrl || fallbackUser?.AvatarUrl || null;
+  const fallbackName =
+    firstName || profile?.UserName || fallbackUser?.UserName || 'S';
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -178,13 +164,14 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Đổi ảnh đại diện"
               >
-                {displayAvatar ? (
-                  <Image source={{ uri: displayAvatar }} style={styles.avatar} contentFit="cover" />
-                ) : (
-                  <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                    <Text style={styles.avatarInitial}>{initial}</Text>
-                  </View>
-                )}
+                <Avatar
+                  uri={displayAvatarUri}
+                  name={fallbackName}
+                  size={88}
+                  borderColor={colors.primary}
+                  borderWidth={2}
+                  fontSize={30}
+                />
                 <View style={styles.cameraBadge}>
                   <Camera color={colors.onPrimary} size={14} strokeWidth={2.4} />
                 </View>
@@ -312,23 +299,6 @@ const styles = StyleSheet.create({
   },
   avatarTouch: {
     position: 'relative',
-  },
-  avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  avatarPlaceholder: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontSize: 30,
-    fontWeight: '800',
   },
   cameraBadge: {
     position: 'absolute',

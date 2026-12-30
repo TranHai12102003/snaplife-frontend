@@ -15,7 +15,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CompositeScreenProps, useFocusEffect } from '@react-navigation/native';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Image } from 'expo-image';
 import {
   MessageCircle,
   Search,
@@ -33,13 +32,14 @@ import {
   touchTarget,
   typography,
 } from '../../theme';
+import { Avatar } from '../../components/common/Avatar';
 import { useChatStore } from '../../stores/useChatStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { chatApi } from '../../api/chatApi';
 import { relationshipApi } from '../../api/relationshipApi';
 import { ConversationSummaryVModel } from '../../types/chat.types';
 import { UserSummaryVModel } from '../../types/user.types';
-import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
+import { formatRelativeTime } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
 import { AppTabsParamList } from '../../navigation/AppTabs';
@@ -127,7 +127,6 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
   const renderConversationItem: ListRenderItem<ConversationSummaryVModel> = ({ item }) => {
     const other = item.OtherUser;
     const displayName = other?.FullName || other?.UserName || 'Bạn bè';
-    const avatarUrl = other?.AvatarUrl ? getFullMediaUrl(other.AvatarUrl) : null;
     const hasUnread = item.UnreadCount > 0;
     const previewPrefix = item.IsLastMessageMine ? 'Bạn: ' : '';
     const previewText = item.LastMessagePreview
@@ -149,15 +148,13 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
         accessibilityLabel={`Mở trò chuyện với ${displayName}`}
       >
         <View style={styles.avatarWrap}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
-          ) : (
-            <View style={[styles.avatar, styles.avatarFallback]}>
-              <Text style={styles.avatarFallbackText}>
-                {(displayName[0] || 'S').toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <Avatar
+            uri={other?.AvatarUrl}
+            name={displayName}
+            size={50}
+            fallbackTone="primaryTint"
+            fontSize={17}
+          />
           {hasUnread ? <View style={styles.unreadDot} /> : null}
         </View>
 
@@ -315,7 +312,6 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
                 contentContainerStyle={styles.friendListContent}
                 renderItem={({ item }) => {
                   const name = item.FullName || item.UserName || 'Bạn bè';
-                  const avatar = item.AvatarUrl ? getFullMediaUrl(item.AvatarUrl) : null;
                   const busy = startingUserId === item.Id;
 
                   return (
@@ -324,19 +320,12 @@ export const ChatListScreen: React.FC<ChatListScreenProps> = ({ navigation }) =>
                       onPress={() => handleStartChatWithFriend(item)}
                       disabled={Boolean(startingUserId)}
                     >
-                      {avatar ? (
-                        <Image
-                          source={{ uri: avatar }}
-                          style={styles.friendAvatar}
-                          cachePolicy="memory-disk"
-                        />
-                      ) : (
-                        <View style={[styles.friendAvatar, styles.avatarFallback]}>
-                          <Text style={styles.avatarFallbackText}>
-                            {(name[0] || 'F').toUpperCase()}
-                          </Text>
-                        </View>
-                      )}
+                      <Avatar
+                        uri={item.AvatarUrl}
+                        name={name}
+                        size={42}
+                        fallbackTone="primaryTint"
+                      />
                       <View style={commonStyles.flex1}>
                         <Text style={styles.friendName} numberOfLines={1}>
                           {name}
@@ -429,27 +418,10 @@ const styles = StyleSheet.create({
   },
   convCardUnread: {
     borderColor: colors.photoPillBorder,
-    backgroundColor: '#191922',
+    backgroundColor: colors.unreadSurface,
   },
   avatarWrap: {
     position: 'relative',
-  },
-  avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-  },
-  avatarFallback: {
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    color: colors.primary,
-    fontSize: 17,
-    fontWeight: '800',
   },
   unreadDot: {
     position: 'absolute',
@@ -643,11 +615,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
-  },
-  friendAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
   },
   friendName: {
     color: colors.text,

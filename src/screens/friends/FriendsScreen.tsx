@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Image } from 'expo-image';
 import {
   ChevronLeft,
   Search,
@@ -27,8 +26,6 @@ import {
   MoreHorizontal,
   Users,
   Inbox,
-  CheckCircle2,
-  AlertCircle,
 } from 'lucide-react-native';
 import {
   colors,
@@ -39,13 +36,16 @@ import {
   touchTarget,
   typography,
 } from '../../theme';
+import { Avatar } from '../../components/common/Avatar';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { userApi } from '../../api/userApi';
 import { relationshipApi } from '../../api/relationshipApi';
 import { FriendRequestItemVModel, UserSummaryVModel } from '../../types/user.types';
-import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
+import { formatRelativeTime } from '../../utils/formatters';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
+import { snapToast } from '../../utils/snapToast';
 
 type FriendsTab = 'requests' | 'friends';
 
@@ -77,18 +77,15 @@ export const FriendsScreen: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | number | null>(null);
   const [actionFriend, setActionFriend] = useState<UserSummaryVModel | null>(null);
-  const [toast, setToast] = useState<{ text: string; isError?: boolean } | null>(null);
   const hasLoadedOnceRef = useRef(false);
 
   const showToast = useCallback((text: string, isError = false) => {
-    setToast({ text, isError });
+    if (isError) {
+      snapToast.error(text);
+    } else {
+      snapToast.success(text);
+    }
   }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const friendIdSet = useMemo(() => new Set(friends.map((f) => f.Id)), [friends]);
   const incomingSenderIdSet = useMemo(
@@ -175,8 +172,7 @@ export const FriendsScreen: React.FC = () => {
         showToast(res.Message || 'Không thể gửi lời mời kết bạn.', true);
       }
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { Message?: string } } };
-      showToast(err?.response?.data?.Message || 'Không thể gửi lời mời kết bạn.', true);
+      showToast(extractApiErrorMessage(error, 'Không thể gửi lời mời kết bạn.'), true);
     } finally {
       setBusyId(null);
     }
@@ -265,19 +261,16 @@ export const FriendsScreen: React.FC = () => {
     );
   };
 
-  const renderAvatar = (avatarUrl?: string | null, fallbackText?: string | null) => {
-    const fullUrl = avatarUrl ? getFullMediaUrl(avatarUrl) : null;
-    if (fullUrl) {
-      return <Image source={{ uri: fullUrl }} style={styles.avatar} cachePolicy="memory-disk" />;
-    }
-    return (
-      <View style={[styles.avatar, styles.avatarPlaceholder]}>
-        <Text style={styles.avatarInitial}>
-          {(fallbackText?.[0] || 'S').toUpperCase()}
-        </Text>
-      </View>
-    );
-  };
+  const renderAvatar = (avatarUrl?: string | null, fallbackText?: string | null) => (
+    <Avatar
+      uri={avatarUrl}
+      name={fallbackText}
+      size={46}
+      borderColor={avatarUrl ? undefined : colors.border}
+      fontSize={17}
+      style={styles.avatar}
+    />
+  );
 
   const renderSearchItem = ({ item }: { item: UserSummaryVModel }) => {
     const isAlreadyFriend = item.IsFriend || friendIdSet.has(item.Id);
@@ -647,17 +640,6 @@ export const FriendsScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
-      {/* Cross-platform Feedback Toast */}
-      {toast ? (
-        <View style={[styles.toastBox, toast.isError && styles.toastBoxError]} pointerEvents="none">
-          {toast.isError ? (
-            <AlertCircle color={colors.error} size={16} />
-          ) : (
-            <CheckCircle2 color={colors.receive} size={16} />
-          )}
-          <Text style={styles.toastText}>{toast.text}</Text>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 };
@@ -745,7 +727,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabBadgeText: {
-    color: '#FFFFFF',
+    color: colors.white,
     fontSize: 11,
     fontWeight: '800',
   },
@@ -807,22 +789,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
     marginRight: 12,
-  },
-  avatarPlaceholder: {
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontSize: 17,
-    fontWeight: '800',
   },
   userMeta: {
     flex: 1,
@@ -974,28 +941,5 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 14,
     fontWeight: '700',
-  },
-  toastBox: {
-    position: 'absolute',
-    bottom: 24,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    maxWidth: '90%',
-  },
-  toastBoxError: {
-    borderColor: colors.error,
-  },
-  toastText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

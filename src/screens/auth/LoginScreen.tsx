@@ -15,6 +15,7 @@ import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { authApi } from '../../api/authApi';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { extractApiErrorMessage } from '../../utils/apiError';
 
 interface LoginScreenProps {
   navigation: any;
@@ -48,12 +49,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ navigation }) => {
       } else {
         setErrorMessage(response.Message || 'Đăng nhập không thành công.');
       }
-    } catch (error: any) {
-      const msg =
-        error.response?.data?.Message ||
-        error.response?.data?.message ||
-        'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng hoặc backend.';
-      setErrorMessage(msg);
+    } catch (error: unknown) {
+      setErrorMessage(
+        extractApiErrorMessage(
+          error,
+          'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại mạng hoặc backend.'
+        )
+      );
     } finally {
       setIsLoading(false);
     }

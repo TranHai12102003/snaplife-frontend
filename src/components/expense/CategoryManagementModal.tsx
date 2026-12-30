@@ -15,6 +15,7 @@ import { expenseApi } from '../../api/expenseApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
 import { ExpenseCategoryVModel } from '../../types/expense.types';
 import { CategoryIcon, getCategoryVisual } from '../common/CategoryIcon';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
 
@@ -61,8 +62,7 @@ export const CategoryManagementModal: React.FC<CategoryManagementModalProps> = (
         setErrorMsg(res.Message || 'Không thể xóa danh mục này.');
       }
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { Message?: string } }; message?: string };
-      setErrorMsg(err?.response?.data?.Message || err?.message || 'Lỗi khi xóa danh mục.');
+      setErrorMsg(extractApiErrorMessage(error, 'Lỗi khi xóa danh mục.'));
     } finally {
       setDeletingId(null);
     }

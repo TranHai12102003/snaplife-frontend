@@ -7,11 +7,11 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import { X, MapPin } from 'lucide-react-native';
 import { PostDetailVModel } from '../../types/post.types';
 import { colors, spacing, touchTarget } from '../../theme';
 import { formatRelativeTime, getFullMediaUrl } from '../../utils/formatters';
+import { Avatar } from '../common/Avatar';
 import { ZoomableImage } from '../common/ZoomableImage';
 
 interface PhotoViewerModalProps {
@@ -30,9 +30,6 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   const mediaUrl = post.Medias?.[0]?.FileUrl
     ? getFullMediaUrl(post.Medias[0].FileUrl, 'full')
     : null;
-  const authorAvatar = post.Author?.AvatarUrl
-    ? getFullMediaUrl(post.Author.AvatarUrl, 'avatar')
-    : null;
   const authorName = post.Author?.FullName || post.Author?.UserName || 'Snap Friend';
 
   return (
@@ -42,13 +39,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
           {/* Top Bar */}
           <View style={styles.topBar}>
             <View style={styles.authorRow}>
-              {authorAvatar ? (
-                <Image source={{ uri: authorAvatar }} style={styles.avatar} />
-              ) : (
-                <View style={[styles.avatar, styles.avatarFallback]}>
-                  <Text style={styles.avatarInitial}>{authorName[0]?.toUpperCase() || 'S'}</Text>
-                </View>
-              )}
+              <Avatar uri={post.Author?.AvatarUrl} name={authorName} size={36} />
               <View>
                 <Text style={styles.authorName}>{authorName}</Text>
                 <Text style={styles.timeText}>{formatRelativeTime(post.CreatedDate)}</Text>
@@ -108,21 +99,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  avatarFallback: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '800',
   },
   authorName: {
     color: colors.text,

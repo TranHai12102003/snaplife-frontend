@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -25,16 +25,12 @@ import { ActionVModel, FunctionVModel, RoleVModel } from '../../types/permission
 import { ACTION_BITS, PERMISSION_FUNCTIONS } from '../../constants/permissions';
 import { usePermission } from '../../hooks/usePermission';
 import { haptics } from '../../utils/haptics';
+import { snapToast } from '../../utils/snapToast';
 import { RoleMatrixTab } from '../../components/admin/RoleMatrixTab';
 import { UserPermissionsTab } from '../../components/admin/UserPermissionsTab';
 import { CatalogTab } from '../../components/admin/CatalogTab';
 
 type AdminTabKey = 'roles' | 'users' | 'catalog';
-
-interface ToastState {
-  message: string;
-  variant: 'success' | 'error' | 'info';
-}
 
 const FALLBACK_ACTIONS: ActionVModel[] = [
   { Id: ACTION_BITS.VIEW, Name: 'View', SortOrder: 1, IsActive: true },
@@ -76,27 +72,12 @@ export const AdminPermissionScreen: React.FC = () => {
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const showToast = useCallback(
     (message: string, variant: 'success' | 'error' | 'info' = 'info') => {
-      if (toastTimerRef.current) {
-        clearTimeout(toastTimerRef.current);
-      }
-      setToast({ message, variant });
-      toastTimerRef.current = setTimeout(() => {
-        setToast(null);
-      }, 3200);
+      snapToast.show({ message, variant, durationMs: 3200 });
     },
     []
   );
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
 
   useEffect(() => {
     if (availableTabs.length > 0 && !availableTabs.some((t) => t.key === activeTab)) {
@@ -328,35 +309,6 @@ export const AdminPermissionScreen: React.FC = () => {
           </>
         )}
       </ScrollView>
-
-      {/* Floating Toast */}
-      {toast ? (
-        <View pointerEvents="none" style={styles.toastWrapper}>
-          <View
-            style={[
-              styles.toastBanner,
-              toast.variant === 'success'
-                ? styles.toastSuccess
-                : toast.variant === 'error'
-                  ? styles.toastError
-                  : styles.toastInfo,
-            ]}
-          >
-            <Text
-              style={[
-                styles.toastText,
-                toast.variant === 'success'
-                  ? styles.toastTextSuccess
-                  : toast.variant === 'error'
-                    ? styles.toastTextError
-                    : styles.toastTextInfo,
-              ]}
-            >
-              {toast.message}
-            </Text>
-          </View>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 };
@@ -525,47 +477,5 @@ const styles = StyleSheet.create({
     color: colors.onPrimary,
     fontSize: 14,
     fontWeight: '800',
-  },
-
-  // Floating Toast
-  toastWrapper: {
-    position: 'absolute',
-    left: spacing.base,
-    right: spacing.base,
-    bottom: 24,
-    alignItems: 'center',
-  },
-  toastBanner: {
-    maxWidth: 520,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-  },
-  toastSuccess: {
-    backgroundColor: '#102820',
-    borderColor: colors.success,
-  },
-  toastError: {
-    backgroundColor: '#2B131A',
-    borderColor: colors.error,
-  },
-  toastInfo: {
-    backgroundColor: '#132033',
-    borderColor: colors.info,
-  },
-  toastText: {
-    fontSize: 13,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  toastTextSuccess: {
-    color: colors.success,
-  },
-  toastTextError: {
-    color: colors.error,
-  },
-  toastTextInfo: {
-    color: colors.info,
   },
 });
