@@ -14,6 +14,7 @@ import {
 } from '@expo-google-fonts/nunito';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { SnapAlertHost } from './src/components/common/SnapAlertHost';
+import { SnapToastHost } from './src/components/common/SnapToastHost';
 import { colors } from './src/theme';
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <RootNavigator />
+      <SnapToastHost />
       <SnapAlertHost />
     </SafeAreaProvider>
   );

@@ -327,7 +327,7 @@ export const ExpenseDashboardScreen: React.FC = () => {
             Array.isArray(summary.RecentExpenses) &&
             summary.RecentExpenses.length > 0 ? (
               summary.RecentExpenses.map((item, idx) => {
-                const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl) : null;
+                const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl, 'thumb') : null;
                 const isLast = idx === summary.RecentExpenses.length - 1;
                 return (
                   <TouchableOpacity

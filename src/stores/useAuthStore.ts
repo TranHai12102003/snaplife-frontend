@@ -1,6 +1,4 @@
 import { create } from 'zustand';
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
 import { MeVModel } from '../types/auth.types';
 import { API_CONFIG } from '../constants/config';
 import { authApi } from '../api/authApi';
@@ -12,6 +10,7 @@ import {
   MaskInput,
   normalizePermissionsMap,
 } from '../utils/permissionEngine';
+import { getStorageItem, removeStorageItem, setStorageItem } from '../utils/storage';
 import { useChatStore } from './useChatStore';
 import { useExpenseStore } from './useExpenseStore';
 
@@ -35,29 +34,6 @@ interface AuthState {
   hasPermission: (functionCode: string, requiredBit: MaskInput) => boolean;
   canAccessAdmin: () => boolean;
 }
-
-const saveStorageItem = async (key: string, value: string) => {
-  if (Platform.OS === 'web') {
-    localStorage.setItem(key, value);
-  } else {
-    await SecureStore.setItemAsync(key, value);
-  }
-};
-
-const getStorageItem = async (key: string): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    return localStorage.getItem(key);
-  }
-  return await SecureStore.getItemAsync(key);
-};
-
-const removeStorageItem = async (key: string) => {
-  if (Platform.OS === 'web') {
-    localStorage.removeItem(key);
-  } else {
-    await SecureStore.deleteItemAsync(key);
-  }
-};
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
@@ -120,12 +96,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setAuth: async (token: string, user?: MeVModel, refreshToken?: string | null) => {
-    await saveStorageItem(API_CONFIG.TOKEN_KEY, token);
+    await setStorageItem(API_CONFIG.TOKEN_KEY, token);
     if (refreshToken) {
-      await saveStorageItem(API_CONFIG.REFRESH_TOKEN_KEY, refreshToken);
+      await setStorageItem(API_CONFIG.REFRESH_TOKEN_KEY, refreshToken);
     }
     if (user) {
-      await saveStorageItem(API_CONFIG.USER_INFO_KEY, JSON.stringify(user));
+      await setStorageItem(API_CONFIG.USER_INFO_KEY, JSON.stringify(user));
     }
     set({
       token,
@@ -185,7 +161,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const res = await authApi.getMe();
       if (res.IsSuccess && res.Data) {
-        await saveStorageItem(API_CONFIG.USER_INFO_KEY, JSON.stringify(res.Data));
+        await setStorageItem(API_CONFIG.USER_INFO_KEY, JSON.stringify(res.Data));
         set({
           user: res.Data,
           permissions: normalizePermissionsMap(res.Data.EffectivePermissions),

@@ -6,51 +6,38 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Modal,
-  Pressable,
   Platform,
   KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ChevronLeft, Pin, Edit3, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react-native';
+import { ChevronLeft, Edit3, AlertCircle } from 'lucide-react-native';
 import { colors, commonStyles, radii, spacing, tabularNums, touchTarget, typography } from '../../theme';
 import { postApi } from '../../api/postApi';
-import { chatApi } from '../../api/chatApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
-import { useChatStore } from '../../stores/useChatStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 import { PostCard } from '../../components/feed/PostCard';
+import { PostOwnerActionSheet } from '../../components/feed/PostOwnerActionSheet';
 import { QuickReplyModal } from '../../components/feed/QuickReplyModal';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import {
-  CANONICAL_EMOJIS,
-  areSameEmoji,
-  reactionTypeToEmoji,
-  resolvePostUserEmoji,
-} from '../../constants/reactions';
+  applyOptimisticReaction,
+  applyReactionRealtimeEvent,
+  applyReactionResponse,
+  confirmDeletePost,
+  sendQuickReplyToPost,
+} from '../../hooks/usePostInteractions';
 import { formatCurrency } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
-import { snapAlert } from '../../utils/snapAlert';
+import { snapToast } from '../../utils/snapToast';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
 type PostDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'PostDetail'>;
-
-const confirmDelete = (onConfirm: () => void) => {
-  snapAlert.confirm({
-    title: 'Xóa bài Snap',
-    message: 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa khỏi hệ thống. Bạn chắc chắn chứ?',
-    confirmText: 'Xóa',
-    cancelText: 'Hủy',
-    destructive: true,
-    onConfirm,
-  });
-};
 
 export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, route }) => {
   const { postId } = route.params;
@@ -64,11 +51,6 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showPhotoViewer, setShowPhotoViewer] = useState(false);
   const [showQuickReply, setShowQuickReply] = useState(false);
-  const [replyToast, setReplyToast] = useState<{
-    message: string;
-    conversationId?: number;
-  } | null>(null);
-  const fetchConversations = useChatStore((s) => s.fetchConversations);
 
   const loadPost = useCallback(async () => {
     setIsLoading(true);
@@ -95,40 +77,9 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     const unsubscribe = subscribeChatRealtimeEvents({
       onPostReactionUpdated: (payload) => {
         if (payload.PostId !== postId) return;
-        setPost((curr) => {
-          if (!curr) return null;
-          const isSelfActor = Boolean(currentUserId && payload.ActorId === currentUserId);
-          if (curr.IsOwner) {
-            return {
-              ...curr,
-              LikeCount: payload.TotalReactions,
-              TopReactions: Array.isArray(payload.TopReactions)
-                ? payload.TopReactions
-                : curr.TopReactions,
-              TopReactionEmojis: Array.isArray(payload.TopReactionEmojis)
-                ? payload.TopReactionEmojis
-                : curr.TopReactionEmojis,
-            };
-          }
-          return {
-            ...curr,
-            LikeCount: 0,
-            TopReactions: [],
-            TopReactionEmojis: [],
-            UserReaction: isSelfActor
-              ? payload.IsReacted
-                ? payload.CurrentReaction ?? null
-                : null
-              : curr.UserReaction,
-            UserReactionEmoji: isSelfActor
-              ? payload.IsReacted
-                ? payload.CurrentReactionEmoji ??
-                  reactionTypeToEmoji(payload.CurrentReaction) ??
-                  null
-                : null
-              : curr.UserReactionEmoji,
-          };
-        });
+        setPost((curr) =>
+          curr ? applyReactionRealtimeEvent(curr, payload, currentUserId) : null
+        );
       },
     });
     return unsubscribe;
@@ -137,35 +88,15 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   const handleReact = async (id: number, reactionType: ReactionType, emoji?: string) => {
     if (!post || post.IsOwner) return;
     const snapshot = post;
-    const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || CANONICAL_EMOJIS.heart;
-    const prevEmoji = resolvePostUserEmoji(post.UserReactionEmoji, post.UserReaction);
-    const isUnreacting = areSameEmoji(prevEmoji, targetEmoji);
+    const { nextPost, targetEmoji } = applyOptimisticReaction(post, reactionType, emoji);
 
-    setPost({
-      ...post,
-      UserReaction: isUnreacting ? null : reactionType,
-      UserReactionEmoji: isUnreacting ? null : targetEmoji,
-      LikeCount: 0,
-      TopReactions: [],
-      TopReactionEmojis: [],
-    });
+    setPost(nextPost);
 
     try {
       const res = await postApi.reactToPost(id, reactionType, targetEmoji);
       if (res.IsSuccess) {
         setPost((curr) =>
-          curr
-            ? {
-                ...curr,
-                UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
-                UserReactionEmoji: res.IsReacted
-                  ? res.CurrentReactionEmoji ?? targetEmoji
-                  : null,
-                LikeCount: 0,
-                TopReactions: [],
-                TopReactionEmojis: [],
-              }
-            : null
+          curr ? applyReactionResponse(curr, res, reactionType, targetEmoji) : null
         );
       } else {
         setPost(snapshot);
@@ -175,58 +106,48 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
     }
   };
 
-  const handleTogglePin = async () => {
-    if (!post) return;
+  const handleTogglePin = async (targetPost: PostDetailVModel) => {
     setShowOwnerSheet(false);
     try {
-      const res = await postApi.togglePin(post.Id);
+      const res = await postApi.togglePin(targetPost.Id);
       if (res.IsSuccess) {
         haptics.success();
         setPost((curr) => (curr ? { ...curr, IsPinned: !curr.IsPinned } : null));
+        snapToast.success(
+          targetPost.IsPinned ? 'Đã bỏ ghim khỏi trang cá nhân' : 'Đã ghim lên trang cá nhân'
+        );
+      } else {
+        snapToast.error(res.Message || 'Không thể cập nhật trạng thái ghim.');
       }
     } catch (error) {
       console.warn('Toggle pin failed:', error);
+      snapToast.error('Không thể cập nhật trạng thái ghim lúc này.');
     }
   };
 
-  const handleQuickReply = async (targetPost: PostDetailVModel, text: string): Promise<boolean> => {
-    const targetName = targetPost.Author?.FullName || targetPost.Author?.UserName || 'bạn bè';
-    try {
-      const res = await chatApi.replyToPost({
-        PostId: targetPost.Id,
-        Content: text,
+  const handleQuickReply = (targetPost: PostDetailVModel, text: string) =>
+    sendQuickReplyToPost(targetPost, text, (conversationId, otherUser) => {
+      navigation.navigate('ChatDetail', {
+        conversationId,
+        initialOtherUser: otherUser,
       });
-      if (res.IsSuccess && res.Data) {
-        haptics.success();
-        fetchConversations();
-        setReplyToast({
-          message: `Đã gửi tới ${targetName}`,
-          conversationId: res.Data.ConversationId,
-        });
-        setTimeout(() => setReplyToast(null), 3800);
-        return true;
-      }
-      snapAlert.error('Không thể gửi', res.Message || 'Vui lòng thử lại.');
-      return false;
-    } catch (error) {
-      console.warn('Reply post failed:', error);
-      snapAlert.error('Lỗi', 'Không thể gửi tin nhắn lúc này.');
-      return false;
-    }
-  };
+    });
 
-  const handleDelete = () => {
-    if (!post) return;
+  const handleDelete = (targetPost: PostDetailVModel) => {
     setShowOwnerSheet(false);
-    confirmDelete(async () => {
+    confirmDeletePost(async () => {
       try {
-        const res = await postApi.deletePost(post.Id);
+        const res = await postApi.deletePost(targetPost.Id);
         if (res.IsSuccess) {
           haptics.success();
+          snapToast.success('Đã xóa bài Snap');
           navigation.goBack();
+        } else {
+          snapToast.error(res.Message || 'Không thể xóa bài Snap.');
         }
       } catch (error) {
         console.warn('Delete post failed:', error);
+        snapToast.error('Không thể xóa bài Snap lúc này.');
       }
     });
   };
@@ -334,28 +255,6 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         onSubmit={handleQuickReply}
       />
 
-      {replyToast ? (
-        <View style={styles.toastContainer}>
-          <CheckCircle2 color={colors.receive} size={16} />
-          <Text style={styles.toastText}>{replyToast.message}</Text>
-          {replyToast.conversationId ? (
-            <TouchableOpacity
-              style={styles.toastActionBtn}
-              onPress={() => {
-                const targetId = replyToast.conversationId!;
-                setReplyToast(null);
-                navigation.navigate('ChatDetail', {
-                  conversationId: targetId,
-                  initialOtherUser: post?.Author ?? null,
-                });
-              }}
-            >
-              <Text style={styles.toastActionText}>Xem chat</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      ) : null}
-
       <PhotoViewerModal
         visible={showPhotoViewer}
         post={post}
@@ -366,53 +265,20 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
         visible={showEditModal}
         post={post}
         onClose={() => setShowEditModal(false)}
-        onSaved={(updated) => setPost(updated)}
+        onSaved={(updated) => {
+          setPost(updated);
+          snapToast.success('Đã cập nhật bài Snap');
+        }}
       />
 
-      {/* Owner Action Sheet */}
-      <Modal
+      <PostOwnerActionSheet
         visible={showOwnerSheet}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowOwnerSheet(false)}
-      >
-        <View style={styles.sheetBackdrop}>
-          <Pressable style={styles.sheetDismiss} onPress={() => setShowOwnerSheet(false)} />
-          <View style={styles.sheetCard}>
-            <Text style={styles.sheetTitle}>Tùy chọn bài Snap</Text>
-
-            <TouchableOpacity style={styles.sheetRow} onPress={handleTogglePin}>
-              <Pin color={colors.primary} size={20} />
-              <Text style={styles.sheetRowText}>
-                {post?.IsPinned ? 'Bỏ ghim khỏi trang cá nhân' : 'Ghim lên trang cá nhân'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sheetRow}
-              onPress={() => {
-                setShowOwnerSheet(false);
-                setShowEditModal(true);
-              }}
-            >
-              <Edit3 color={colors.text} size={20} />
-              <Text style={styles.sheetRowText}>Chỉnh sửa nội dung & chi tiêu</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.sheetRow} onPress={handleDelete}>
-              <Trash2 color={colors.owe} size={20} />
-              <Text style={[styles.sheetRowText, { color: colors.owe }]}>Xóa bài Snap</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sheetCancel}
-              onPress={() => setShowOwnerSheet(false)}
-            >
-              <Text style={styles.sheetCancelText}>Đóng</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        post={post}
+        onClose={() => setShowOwnerSheet(false)}
+        onTogglePin={handleTogglePin}
+        onEdit={() => setShowEditModal(true)}
+        onDelete={handleDelete}
+      />
     </SafeAreaView>
   );
 };
@@ -437,90 +303,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 14,
     textAlign: 'center',
-  },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  sheetDismiss: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  sheetCard: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.lg,
-    paddingBottom: 28,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  sheetTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  sheetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 50,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  sheetRowText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  sheetCancel: {
-    marginTop: 10,
-    minHeight: 46,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetCancelText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  toastContainer: {
-    position: 'absolute',
-    bottom: 20,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-  },
-  toastText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  toastActionBtn: {
-    marginLeft: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-  },
-  toastActionText: {
-    color: colors.onPrimary,
-    fontSize: 12,
-    fontWeight: '800',
   },
   detailScrollContent: {
     paddingTop: spacing.base,

@@ -12,6 +12,7 @@ import { X } from 'lucide-react-native';
 import { colors, radii, spacing } from '../../theme';
 import { InAppChatBanner, useChatStore } from '../../stores/useChatStore';
 import { getFullMediaUrl } from '../../utils/formatters';
+import { Avatar } from '../common/Avatar';
 
 interface InAppMessageBannerProps {
   onOpenConversation: (banner: InAppChatBanner) => void;
@@ -58,8 +59,9 @@ export const InAppMessageBanner: React.FC<InAppMessageBannerProps> = ({
 
   if (!banner) return null;
 
-  const avatarUrl = banner.senderAvatarUrl ? getFullMediaUrl(banner.senderAvatarUrl) : null;
-  const thumbUrl = banner.snapThumbnailUrl ? getFullMediaUrl(banner.snapThumbnailUrl) : null;
+  const thumbUrl = banner.snapThumbnailUrl
+    ? getFullMediaUrl(banner.snapThumbnailUrl, 'thumb')
+    : null;
 
   return (
     <Animated.View
@@ -82,15 +84,12 @@ export const InAppMessageBanner: React.FC<InAppMessageBannerProps> = ({
         accessibilityRole="button"
         accessibilityLabel={`Tin nhắn mới từ ${banner.senderName}: ${banner.previewText}`}
       >
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
-        ) : (
-          <View style={[styles.avatar, styles.avatarFallback]}>
-            <Text style={styles.avatarInitial}>
-              {(banner.senderName[0] || 'S').toUpperCase()}
-            </Text>
-          </View>
-        )}
+        <Avatar
+          uri={banner.senderAvatarUrl}
+          name={banner.senderName}
+          size={40}
+          fallbackTone="primaryTint"
+        />
 
         <View style={styles.body}>
           <Text style={styles.senderName} numberOfLines={1}>
@@ -143,23 +142,6 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 12,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  avatarFallback: {
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '800',
   },
   body: {
     flex: 1,

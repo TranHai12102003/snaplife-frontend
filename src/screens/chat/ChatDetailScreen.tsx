@@ -32,6 +32,7 @@ import { ChatMessageVModel } from '../../types/chat.types';
 import { UserSummaryVModel } from '../../types/user.types';
 import { useChatStore } from '../../stores/useChatStore';
 import { SnapReplyBubble } from '../../components/chat/SnapReplyBubble';
+import { Avatar } from '../../components/common/Avatar';
 import {
   SnapGalleryModal,
   PickedGalleryPhoto,
@@ -417,7 +418,6 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
   }, [messages]);
 
   const otherDisplayName = otherUser?.FullName || otherUser?.UserName || 'Bạn bè';
-  const otherAvatarUrl = otherUser?.AvatarUrl ? getFullMediaUrl(otherUser.AvatarUrl) : null;
 
   const renderMessageItem: ListRenderItem<ChatMessageVModel> = ({ item, index }) => {
     const older = isInverted ? listData[index + 1] : listData[index - 1];
@@ -427,10 +427,9 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
       !older ||
       (olderDate && currDate && currDate.getTime() - olderDate.getTime() > TIME_GAP_MS);
 
-    const mediaUrl = item.MediaUrl ? getFullMediaUrl(item.MediaUrl) : null;
-    const senderAvatar = item.SenderAvatarUrl
-      ? getFullMediaUrl(item.SenderAvatarUrl)
-      : otherAvatarUrl;
+    const mediaUrl = item.MediaUrl ? getFullMediaUrl(item.MediaUrl, 'feed') : null;
+    const fullMediaUrl = item.MediaUrl ? getFullMediaUrl(item.MediaUrl, 'full') : null;
+    const senderAvatarRaw = item.SenderAvatarUrl ?? otherUser?.AvatarUrl ?? null;
     const pureEmoji = !item.IsRecalled && !mediaUrl && isPureShortEmoji(item.Content);
     const showSeen =
       item.IsMine &&
@@ -447,19 +446,14 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
         <View style={[styles.msgRow, item.IsMine ? styles.msgRowMine : styles.msgRowOther]}>
           {/* Left Avatar for received messages */}
           {!item.IsMine ? (
-            senderAvatar ? (
-              <Image
-                source={{ uri: senderAvatar }}
-                style={styles.msgAvatar}
-                cachePolicy="memory-disk"
-              />
-            ) : (
-              <View style={[styles.msgAvatar, styles.avatarFallback]}>
-                <Text style={styles.avatarFallbackText}>
-                  {(otherDisplayName[0] || 'U').toUpperCase()}
-                </Text>
-              </View>
-            )
+            <Avatar
+              uri={senderAvatarRaw}
+              name={otherDisplayName}
+              size={28}
+              fallbackTone="primaryTint"
+              fontSize={12}
+              style={styles.msgAvatar}
+            />
           ) : null}
 
           <Pressable
@@ -490,7 +484,7 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
                 {mediaUrl ? (
                   <TouchableOpacity
                     activeOpacity={0.9}
-                    onPress={() => setFullscreenImageUrl(mediaUrl)}
+                    onPress={() => setFullscreenImageUrl(fullMediaUrl || mediaUrl)}
                     style={styles.chatImageBox}
                   >
                     <Image
@@ -555,19 +549,12 @@ export const ChatDetailScreen: React.FC<ChatDetailScreenProps> = ({ navigation, 
           </TouchableOpacity>
 
           <View style={styles.headerUser}>
-            {otherAvatarUrl ? (
-              <Image
-                source={{ uri: otherAvatarUrl }}
-                style={styles.headerAvatar}
-                cachePolicy="memory-disk"
-              />
-            ) : (
-              <View style={[styles.headerAvatar, styles.avatarFallback]}>
-                <Text style={styles.avatarFallbackText}>
-                  {(otherDisplayName[0] || 'U').toUpperCase()}
-                </Text>
-              </View>
-            )}
+            <Avatar
+              uri={otherUser?.AvatarUrl}
+              name={otherDisplayName}
+              size={36}
+              fallbackTone="primaryTint"
+            />
             <View style={styles.headerTextCol}>
               <Text style={styles.headerName} numberOfLines={1}>
                 {otherDisplayName}
@@ -791,11 +778,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-  headerAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
   headerTextCol: {
     flex: 1,
   },
@@ -886,22 +868,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   msgAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
     marginBottom: 2,
-  },
-  avatarFallback: {
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderColor: colors.photoPillBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '800',
   },
   msgColumn: {
     maxWidth: '82%',

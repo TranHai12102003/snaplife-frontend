@@ -47,7 +47,12 @@ import {
 import { expenseApi } from '../../api/expenseApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
 import { ExpenseFilterParams, ExpenseItemVModel } from '../../types/expense.types';
-import { formatCurrency, formatDate, getFullMediaUrl } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatDate,
+  formatNumericInput,
+  getFullMediaUrl,
+} from '../../utils/formatters';
 import { CategoryIcon, getCategoryVisual } from '../../components/common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
 import { MainStackParamList } from '../../navigation/MainNavigator';
@@ -114,12 +119,6 @@ function parseDigits(raw: string): number | undefined {
   if (!digits) return undefined;
   const parsed = Number(digits);
   return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function formatInputDigits(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (!digits) return '';
-  return Number(digits).toLocaleString('vi-VN');
 }
 
 export const ExpenseHistoryScreen: React.FC = () => {
@@ -304,8 +303,8 @@ export const ExpenseHistoryScreen: React.FC = () => {
       const tmp = minVal;
       minVal = maxVal;
       maxVal = tmp;
-      setMinAmountDraft(formatInputDigits(String(minVal)));
-      setMaxAmountDraft(formatInputDigits(String(maxVal)));
+      setMinAmountDraft(formatNumericInput(String(minVal)));
+      setMaxAmountDraft(formatNumericInput(String(maxVal)));
     }
     haptics.selection();
     setAppliedMinAmount(minVal);
@@ -322,8 +321,8 @@ export const ExpenseHistoryScreen: React.FC = () => {
       setAppliedMinAmount(undefined);
       setAppliedMaxAmount(undefined);
     } else {
-      setMinAmountDraft(preset.min ? formatInputDigits(String(preset.min)) : '');
-      setMaxAmountDraft(preset.max ? formatInputDigits(String(preset.max)) : '');
+      setMinAmountDraft(preset.min ? formatNumericInput(String(preset.min)) : '');
+      setMaxAmountDraft(preset.max ? formatNumericInput(String(preset.max)) : '');
       setAppliedMinAmount(preset.min);
       setAppliedMaxAmount(preset.max);
     }
@@ -370,7 +369,7 @@ export const ExpenseHistoryScreen: React.FC = () => {
 
   const renderItem = useCallback(
     ({ item }: { item: ExpenseItemVModel }) => {
-      const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl) : null;
+      const thumb = item.ThumbnailUrl ? getFullMediaUrl(item.ThumbnailUrl, 'thumb') : null;
       const visual = getCategoryVisual(item.CategoryName || item.FoodName, item.CategoryColor);
 
       return (
@@ -616,7 +615,7 @@ export const ExpenseHistoryScreen: React.FC = () => {
                 <Text style={styles.amountInputLabel}>Từ</Text>
                 <TextInput
                   value={minAmountDraft}
-                  onChangeText={(t) => setMinAmountDraft(formatInputDigits(t))}
+                  onChangeText={(t) => setMinAmountDraft(formatNumericInput(t))}
                   placeholder="0"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"
@@ -628,7 +627,7 @@ export const ExpenseHistoryScreen: React.FC = () => {
                 <Text style={styles.amountInputLabel}>Đến</Text>
                 <TextInput
                   value={maxAmountDraft}
-                  onChangeText={(t) => setMaxAmountDraft(formatInputDigits(t))}
+                  onChangeText={(t) => setMaxAmountDraft(formatNumericInput(t))}
                   placeholder="Không giới hạn"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="numeric"

@@ -1,9 +1,9 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { API_CONFIG } from '../constants/config';
 import { PERMISSION_ERROR_CODES } from '../constants/permissions';
 import { LoginResponse, MeVModel } from '../types/auth.types';
+import { getStorageItem, removeStorageItem, setStorageItem } from '../utils/storage';
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -34,34 +34,11 @@ export const setSessionRefreshedHandler = (handler: SessionRefreshedHandler | nu
   onSessionRefreshedHandler = handler;
 };
 
-const readStorage = async (key: string): Promise<string | null> => {
-  if (Platform.OS === 'web') {
-    return localStorage.getItem(key);
-  }
-  return await SecureStore.getItemAsync(key);
-};
-
-const writeStorage = async (key: string, value: string): Promise<void> => {
-  if (Platform.OS === 'web') {
-    localStorage.setItem(key, value);
-  } else {
-    await SecureStore.setItemAsync(key, value);
-  }
-};
-
-const removeStorage = async (key: string): Promise<void> => {
-  if (Platform.OS === 'web') {
-    localStorage.removeItem(key);
-  } else {
-    await SecureStore.deleteItemAsync(key);
-  }
-};
-
 const clearStoredSession = async () => {
   await Promise.all([
-    removeStorage(API_CONFIG.TOKEN_KEY),
-    removeStorage(API_CONFIG.REFRESH_TOKEN_KEY),
-    removeStorage(API_CONFIG.USER_INFO_KEY),
+    removeStorageItem(API_CONFIG.TOKEN_KEY),
+    removeStorageItem(API_CONFIG.REFRESH_TOKEN_KEY),
+    removeStorageItem(API_CONFIG.USER_INFO_KEY),
   ]);
 };
 
@@ -83,7 +60,7 @@ const performSingleFlightRefresh = async (): Promise<RefreshOutcome> => {
 
   activeRefreshPromise = (async (): Promise<RefreshOutcome> => {
     try {
-      const storedRefreshToken = await readStorage(API_CONFIG.REFRESH_TOKEN_KEY);
+      const storedRefreshToken = await getStorageItem(API_CONFIG.REFRESH_TOKEN_KEY);
       if (!storedRefreshToken) {
         return { status: 'revoked' };
       }
@@ -103,12 +80,12 @@ const performSingleFlightRefresh = async (): Promise<RefreshOutcome> => {
         return { status: 'revoked' };
       }
 
-      await writeStorage(API_CONFIG.TOKEN_KEY, data.Token);
+      await setStorageItem(API_CONFIG.TOKEN_KEY, data.Token);
       if (data.RefreshToken) {
-        await writeStorage(API_CONFIG.REFRESH_TOKEN_KEY, data.RefreshToken);
+        await setStorageItem(API_CONFIG.REFRESH_TOKEN_KEY, data.RefreshToken);
       }
       if (data.User) {
-        await writeStorage(API_CONFIG.USER_INFO_KEY, JSON.stringify(data.User));
+        await setStorageItem(API_CONFIG.USER_INFO_KEY, JSON.stringify(data.User));
       }
 
       if (onSessionRefreshedHandler) {
@@ -151,7 +128,7 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use(
   async (config: InternalAxiosRequestConfig) => {
     try {
-      const token = await readStorage(API_CONFIG.TOKEN_KEY);
+      const token = await getStorageItem(API_CONFIG.TOKEN_KEY);
       if (token) {
         config.headers.set('Authorization', `Bearer ${token}`);
       }

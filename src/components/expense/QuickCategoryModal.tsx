@@ -15,6 +15,7 @@ import { Input } from '../common/Input';
 import { Button } from '../common/Button';
 import { expenseApi } from '../../api/expenseApi';
 import { useExpenseStore } from '../../stores/useExpenseStore';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { haptics } from '../../utils/haptics';
 
 interface QuickCategoryModalProps {
@@ -75,8 +76,7 @@ export const QuickCategoryModal: React.FC<QuickCategoryModalProps> = ({
         setErrorMsg(res.Message || 'Không thể tạo danh mục mới.');
       }
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { Message?: string } }; message?: string };
-      setErrorMsg(err?.response?.data?.Message || err?.message || 'Lỗi khi tạo danh mục.');
+      setErrorMsg(extractApiErrorMessage(error, 'Lỗi khi tạo danh mục.'));
     } finally {
       setIsSaving(false);
     }

@@ -43,6 +43,7 @@ import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../ut
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
 import { EditProfileModal } from '../../components/profile/EditProfileModal';
+import { Avatar } from '../../components/common/Avatar';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 import { usePermission } from '../../hooks/usePermission';
 
@@ -165,7 +166,6 @@ export const ProfileScreen: React.FC = () => {
   };
 
   const resolvedAvatar = profileDetail?.AvatarUrl || user?.AvatarUrl;
-  const avatarUrl = resolvedAvatar ? getFullMediaUrl(resolvedAvatar, 'avatar') : null;
   const displayName =
     profileDetail?.FullName || user?.FullName || user?.UserName || 'Người dùng Snap';
   const displayBio = profileDetail?.Bio ?? user?.Bio;
@@ -215,15 +215,14 @@ export const ProfileScreen: React.FC = () => {
         {/* Profile Card */}
         <View style={styles.profileSection}>
           <View style={styles.avatarWrapper}>
-            {avatarUrl ? (
-              <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
-            ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                <Text style={styles.avatarText}>
-                  {(displayName[0] || 'S').toUpperCase()}
-                </Text>
-              </View>
-            )}
+            <Avatar
+              uri={resolvedAvatar}
+              name={displayName}
+              size={90}
+              borderColor={colors.primary}
+              borderWidth={2}
+              fontSize={32}
+            />
           </View>
 
           <Text style={styles.fullName}>{displayName}</Text>
@@ -483,23 +482,6 @@ const styles = StyleSheet.create({
   },
   avatarWrapper: {
     marginBottom: 14,
-  },
-  avatar: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  avatarPlaceholder: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: colors.primary,
   },
   fullName: {
     fontSize: 20,

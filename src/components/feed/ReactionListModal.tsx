@@ -11,12 +11,11 @@ import {
   Animated,
   PanResponder,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { X } from 'lucide-react-native';
 import { postApi } from '../../api/postApi';
 import { ReactionUserItem } from '../../types/post.types';
 import { colors, radii, tabularNums, touchTarget, typography } from '../../theme';
-import { getFullMediaUrl } from '../../utils/formatters';
+import { Avatar } from '../common/Avatar';
 import { haptics } from '../../utils/haptics';
 import {
   areSameEmoji,
@@ -161,21 +160,18 @@ export const ReactionListModal: React.FC<ReactionListModalProps> = ({
       : reactions.filter((item) => areSameEmoji(resolveItemEmoji(item), selectedTab));
 
   const renderItem = ({ item }: { item: ReactionUserItem }) => {
-    const avatarUrl = item.User?.AvatarUrl ? getFullMediaUrl(item.User.AvatarUrl) : null;
     const displayEmoji = resolveItemEmoji(item);
+    const userName = item.User?.FullName || item.User?.UserName || 'U';
 
     return (
       <View style={styles.userRow}>
         <View style={styles.avatarWrapper}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatar} cachePolicy="memory-disk" />
-          ) : (
-            <View style={[styles.avatar, styles.avatarPlaceholder]}>
-              <Text style={styles.avatarInitial}>
-                {item.User?.FullName?.[0] || item.User?.UserName?.[0] || 'U'}
-              </Text>
-            </View>
-          )}
+          <Avatar
+            uri={item.User?.AvatarUrl}
+            name={userName}
+            size={44}
+            borderColor={item.User?.AvatarUrl ? undefined : colors.border}
+          />
           <View style={styles.userReactionBadge}>
             <Text style={styles.userReactionEmoji}>{displayEmoji}</Text>
           </View>
@@ -404,23 +400,6 @@ const styles = StyleSheet.create({
   avatarWrapper: {
     position: 'relative',
     marginRight: 14,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-  },
-  avatarPlaceholder: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontWeight: '700',
-    fontSize: 16,
   },
   userReactionBadge: {
     position: 'absolute',

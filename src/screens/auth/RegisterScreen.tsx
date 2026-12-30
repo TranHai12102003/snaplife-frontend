@@ -14,6 +14,7 @@ import { colors, commonStyles, typography } from '../../theme';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { authApi } from '../../api/authApi';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import { snapAlert } from '../../utils/snapAlert';
 
 interface RegisterScreenProps {
@@ -70,12 +71,10 @@ export const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) =>
       } else {
         setErrorMessage(response.Message || 'Đăng ký thất bại. Vui lòng thử lại.');
       }
-    } catch (error: any) {
-      const msg =
-        error.response?.data?.Message ||
-        error.response?.data?.message ||
-        'Đã có lỗi xảy ra trong quá trình đăng ký.';
-      setErrorMessage(msg);
+    } catch (error: unknown) {
+      setErrorMessage(
+        extractApiErrorMessage(error, 'Đã có lỗi xảy ra trong quá trình đăng ký.')
+      );
     } finally {
       setIsLoading(false);
     }

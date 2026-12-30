@@ -42,7 +42,7 @@ const TONE_META: Record<
   success: {
     color: colors.receive,
     bg: colors.receiveBg,
-    border: 'rgba(34, 197, 94, 0.34)',
+    border: colors.successBorder,
     Icon: CheckCircle2,
   },
   warning: {
@@ -54,13 +54,13 @@ const TONE_META: Record<
   error: {
     color: colors.error,
     bg: colors.oweBg,
-    border: 'rgba(239, 68, 68, 0.34)',
+    border: colors.errorBorder,
     Icon: AlertCircle,
   },
   destructive: {
     color: colors.error,
     bg: colors.oweBg,
-    border: 'rgba(239, 68, 68, 0.36)',
+    border: colors.errorBorder,
     Icon: Trash2,
   },
 };
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   buttonTextDestructive: {
-    color: '#FFFFFF',
+    color: colors.white,
     fontWeight: '800',
   },
 });

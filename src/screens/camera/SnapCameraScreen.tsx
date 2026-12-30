@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -19,7 +19,6 @@ import { Image } from 'expo-image';
 import {
   X,
   Image as ImageIcon,
-  Plus,
   Send,
   MapPin,
   Wallet,
@@ -34,48 +33,36 @@ import {
   touchTarget,
   typography,
 } from '../../theme';
-import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { LocationPickerInput } from '../../components/common/LocationPickerInput';
 import {
   SnapGalleryModal,
   PickedGalleryPhoto,
 } from '../../components/common/SnapGalleryModal';
 import { AudiencePickerStrip } from '../../components/feed/AudiencePickerStrip';
+import { ExpenseFieldsForm } from '../../components/expense/ExpenseFieldsForm';
 import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
 import { SnapLiveCamera, CapturedSnapPhoto } from '../../components/camera/SnapLiveCamera';
 import { mediaApi } from '../../api/mediaApi';
 import { postApi } from '../../api/postApi';
 import { PrivacyLevel } from '../../types/post.types';
 import { useExpenseStore } from '../../stores/useExpenseStore';
+import { useSingleLineCaption } from '../../hooks/useSingleLineCaption';
+import { extractApiErrorMessage } from '../../utils/apiError';
 import {
   formatCompactCurrency,
-  formatNumericInput,
   getFullMediaUrl,
 } from '../../utils/formatters';
 import { rememberLocalPostPreview } from '../../utils/localMediaCache';
-import {
-  CAPTION_EFFECTIVE_FONT_SIZE,
-  DEFAULT_CAPTION_MAX_WIDTH,
-  fitCaptionToSingleLine,
-} from '../../utils/captionWidth';
 import { haptics } from '../../utils/haptics';
 import { snapAlert } from '../../utils/snapAlert';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 
 type SnapCameraScreenProps = BottomTabScreenProps<AppTabsParamList, 'CameraTab'>;
 
-const QUICK_AMOUNTS = [
-  { label: '+10k', value: 10_000 },
-  { label: '+25k', value: 25_000 },
-  { label: '+50k', value: 50_000 },
-  { label: '+100k', value: 100_000 },
-];
-
 export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }) => {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [imageFileName, setImageFileName] = useState<string>('snap.jpg');
   const [imageMimeType, setImageMimeType] = useState<string>('image/jpeg');
-  const [caption, setCaption] = useState('');
   const [locationName, setLocationName] = useState('');
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
@@ -91,55 +78,28 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isRingLightActive, setIsRingLightActive] = useState(false);
-  const [captionLimitWarning, setCaptionLimitWarning] = useState(false);
 
-  const captionShakeX = useRef(new Animated.Value(0)).current;
-  const captionMaxInnerWidthRef = useRef(DEFAULT_CAPTION_MAX_WIDTH);
-  const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const {
+    caption,
+    captionLimitWarning,
+    captionShakeX,
+    handleCaptionChange,
+    resetCaption,
+    setMaxInnerWidth,
+    getTrimmedCaption,
+  } = useSingleLineCaption();
 
   const categories = useExpenseStore((state) => state.categories);
   const fetchCategories = useExpenseStore((state) => state.fetchCategories);
 
   useEffect(() => {
     fetchCategories();
-    return () => {
-      if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-    };
   }, [fetchCategories]);
-
-  const triggerCaptionLimitShake = () => {
-    haptics.medium();
-    setCaptionLimitWarning(true);
-    if (warningTimerRef.current) clearTimeout(warningTimerRef.current);
-    warningTimerRef.current = setTimeout(() => setCaptionLimitWarning(false), 260);
-
-    captionShakeX.stopAnimation();
-    captionShakeX.setValue(0);
-    Animated.sequence([
-      Animated.timing(captionShakeX, { toValue: -7, duration: 42, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 7, duration: 42, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: -5, duration: 40, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 5, duration: 40, useNativeDriver: true }),
-      Animated.timing(captionShakeX, { toValue: 0, duration: 46, useNativeDriver: true }),
-    ]).start();
-  };
-
-  const handleCaptionChange = (raw: string) => {
-    const { text, exceeded } = fitCaptionToSingleLine(
-      raw,
-      captionMaxInnerWidthRef.current,
-      CAPTION_EFFECTIVE_FONT_SIZE
-    );
-    if (exceeded) {
-      triggerCaptionLimitShake();
-    }
-    setCaption(text);
-  };
 
   const handlePreviewFrameLayout = (e: LayoutChangeEvent) => {
     const frameWidth = e.nativeEvent.layout.width;
     if (frameWidth > 160) {
-      captionMaxInnerWidthRef.current = Math.max(200, Math.round(frameWidth * 0.9 - 32));
+      setMaxInnerWidth(Math.max(200, Math.round(frameWidth * 0.9 - 32)));
     }
   };
 
@@ -150,16 +110,6 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
   }, [categories, selectedCategoryId]);
 
   const parsedAmount = amountRaw ? parseInt(amountRaw, 10) : 0;
-
-  const handleAmountChange = (text: string) => {
-    const digitsOnly = text.replace(/[^0-9]/g, '');
-    setAmountRaw(digitsOnly);
-  };
-
-  const handleAddQuickAmount = (delta: number) => {
-    const next = (parsedAmount || 0) + delta;
-    setAmountRaw(String(next));
-  };
 
   const handlePhotoReady = (photo: CapturedSnapPhoto | PickedGalleryPhoto) => {
     setIsRingLightActive(false);
@@ -173,7 +123,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
     setImageUri(null);
     setImageFileName('snap.jpg');
     setImageMimeType('image/jpeg');
-    setCaption('');
+    resetCaption('');
     setLocationName('');
     setLatitude(undefined);
     setLongitude(undefined);
@@ -227,11 +177,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       const trimmedLocation = locationName.trim() || undefined;
       const finalLat = trimmedLocation ? latitude : undefined;
       const finalLng = trimmedLocation ? longitude : undefined;
-      const trimmedCaption = fitCaptionToSingleLine(
-        caption,
-        captionMaxInnerWidthRef.current,
-        CAPTION_EFFECTIVE_FONT_SIZE
-      ).text.trim();
+      const trimmedCaption = getTrimmedCaption();
 
       const postRes = await postApi.createPost({
         MediaFileIds: [fileId],
@@ -267,16 +213,10 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
       }
     } catch (error: unknown) {
       console.error('Publish error:', error);
-      const err = error as {
-        response?: { data?: { Message?: string; message?: string } };
-        message?: string;
-      };
-      const serverMsg =
-        err?.response?.data?.Message ||
-        err?.response?.data?.message ||
-        err?.message ||
-        'Đã xảy ra lỗi trong quá trình tải ảnh và đăng bài.';
-      snapAlert.error('Đăng bài thất bại', serverMsg);
+      snapAlert.error(
+        'Đăng bài thất bại',
+        extractApiErrorMessage(error, 'Đã xảy ra lỗi trong quá trình tải ảnh và đăng bài.')
+      );
     } finally {
       setIsPublishing(false);
     }
@@ -482,108 +422,16 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
                 {isExpense ? (
                   <View style={styles.expenseSection}>
-                    <Text style={styles.inputLabel}>Số tiền (VND)</Text>
-                    <View style={styles.amountInputWrap}>
-                      <TextInput
-                        placeholder="0"
-                        placeholderTextColor={colors.textMuted}
-                        value={formatNumericInput(amountRaw)}
-                        onChangeText={handleAmountChange}
-                        keyboardType="numeric"
-                        style={[styles.amountInput, tabularNums]}
-                      />
-                      <Text style={styles.currencySuffix}>VND</Text>
-                    </View>
-
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.quickAmountsScroll}
-                      contentContainerStyle={styles.quickAmountsContent}
-                    >
-                      {QUICK_AMOUNTS.map((chip) => (
-                        <TouchableOpacity
-                          key={chip.label}
-                          style={styles.quickChip}
-                          onPress={() => handleAddQuickAmount(chip.value)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Cộng ${chip.label} đồng`}
-                        >
-                          <Text style={[styles.quickChipText, tabularNums]}>{chip.label}</Text>
-                        </TouchableOpacity>
-                      ))}
-                      {parsedAmount > 0 ? (
-                        <TouchableOpacity
-                          style={[styles.quickChip, styles.quickChipClear]}
-                          onPress={() => setAmountRaw('')}
-                          accessibilityRole="button"
-                          accessibilityLabel="Xóa số tiền"
-                        >
-                          <Text style={styles.quickChipClearText}>Xóa</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </ScrollView>
-
-                    <Text style={styles.inputLabel}>Tên món / Nội dung</Text>
-                    <TextInput
-                      placeholder="Ví dụ: Phở bò tái lăn, Trà sen vàng..."
-                      placeholderTextColor={colors.textMuted}
-                      value={foodName}
-                      onChangeText={setFoodName}
-                      style={styles.textInput}
+                    <ExpenseFieldsForm
+                      amountRaw={amountRaw}
+                      onChangeAmountRaw={setAmountRaw}
+                      foodName={foodName}
+                      onChangeFoodName={setFoodName}
+                      categories={categories}
+                      selectedCategoryId={selectedCategoryId}
+                      onSelectCategoryId={setSelectedCategoryId}
+                      onPressAddCategory={() => setShowAddCategory(true)}
                     />
-
-                    <Text style={styles.inputLabel}>Danh mục</Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.categoriesScroll}
-                      contentContainerStyle={styles.categoriesContent}
-                    >
-                      {Array.isArray(categories) &&
-                        categories.map((cat) => {
-                          const isSelected = selectedCategoryId === cat.Id;
-                          return (
-                            <TouchableOpacity
-                              key={cat.Id}
-                              style={[
-                                styles.categoryPill,
-                                isSelected && styles.categoryPillSelected,
-                              ]}
-                              onPress={() => setSelectedCategoryId(cat.Id)}
-                              accessibilityRole="radio"
-                              accessibilityState={{ checked: isSelected }}
-                            >
-                              <CategoryIcon
-                                name={cat.Name}
-                                color={isSelected ? colors.primary : undefined}
-                                size={15}
-                              />
-                              <Text
-                                style={[
-                                  styles.categoryPillText,
-                                  isSelected && styles.categoryPillTextSelected,
-                                ]}
-                              >
-                                {cat.Name}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-
-                      <TouchableOpacity
-                        style={styles.addCategoryPill}
-                        onPress={() => {
-                          haptics.light();
-                          setShowAddCategory(true);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel="Tạo danh mục chi tiêu mới"
-                      >
-                        <Plus color={colors.primary} size={15} strokeWidth={2.4} />
-                        <Text style={styles.addCategoryText}>Mới</Text>
-                      </TouchableOpacity>
-                    </ScrollView>
                   </View>
                 ) : null}
               </View>
@@ -672,7 +520,7 @@ export const SnapCameraScreen: React.FC<SnapCameraScreenProps> = ({ navigation }
 
 const styles = StyleSheet.create({
   ringLightScreenContainer: {
-    backgroundColor: '#FFF1DB',
+    backgroundColor: colors.ringLightBg,
   },
   composerScroll: {
     width: '100%',
@@ -826,12 +674,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     alignItems: 'center',
   },
-  inputLabel: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -853,117 +695,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-  },
-  amountInputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 16,
-    height: 54,
-    marginBottom: 10,
-  },
-  amountInput: {
-    flex: 1,
-    color: colors.primary,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  currencySuffix: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
-  quickAmountsScroll: {
-    marginBottom: spacing.base,
-  },
-  quickAmountsContent: {
-    gap: spacing.sm,
-  },
-  quickChip: {
-    paddingHorizontal: 14,
-    height: 36,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  quickChipText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  quickChipClear: {
-    backgroundColor: colors.oweBg,
-    borderColor: 'rgba(251, 113, 133, 0.35)',
-  },
-  quickChipClearText: {
-    color: colors.owe,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  textInput: {
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    height: 46,
-    color: colors.text,
-    fontSize: 14,
-    marginBottom: spacing.base,
-  },
-  categoriesScroll: {
-    marginBottom: spacing.base,
-  },
-  categoriesContent: {
-    gap: spacing.sm,
-  },
-  categoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surfaceLight,
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  categoryPillSelected: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
-  },
-  categoryPillText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  categoryPillTextSelected: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  addCategoryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primaryTint,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.primary,
-  },
-  addCategoryText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '700',
   },
   cameraStage: {
     flex: 1,

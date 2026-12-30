@@ -1,5 +1,4 @@
-import { Platform } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { getStorageItem, setStorageItem } from './storage';
 
 const STORAGE_KEY = 'snaplife_recent_reaction_emojis_v1';
 const MAX_RECENT = 16;
@@ -10,15 +9,7 @@ export async function loadRecentEmojis(): Promise<string[]> {
   if (memoryCache) return memoryCache;
 
   try {
-    let raw: string | null = null;
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        raw = window.localStorage.getItem(STORAGE_KEY);
-      }
-    } else {
-      raw = await SecureStore.getItemAsync(STORAGE_KEY);
-    }
-
+    const raw = await getStorageItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -29,7 +20,7 @@ export async function loadRecentEmojis(): Promise<string[]> {
       }
     }
   } catch {
-    // Ignore storage read errors
+    // Ignore parse errors
   }
 
   memoryCache = [];
@@ -44,18 +35,6 @@ export async function recordRecentEmoji(emoji: string): Promise<string[]> {
   const next = [trimmed, ...current.filter((e) => e !== trimmed)].slice(0, MAX_RECENT);
   memoryCache = next;
 
-  try {
-    const serialized = JSON.stringify(next);
-    if (Platform.OS === 'web') {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(STORAGE_KEY, serialized);
-      }
-    } else {
-      await SecureStore.setItemAsync(STORAGE_KEY, serialized);
-    }
-  } catch {
-    // Ignore storage write errors
-  }
-
+  await setStorageItem(STORAGE_KEY, JSON.stringify(next));
   return next;
 }

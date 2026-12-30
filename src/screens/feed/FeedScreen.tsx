@@ -23,40 +23,37 @@ import { Image } from 'expo-image';
 import {
   Camera,
   Sparkles,
-  CheckCircle2,
   RefreshCw,
   WifiOff,
   Users,
-  Pin,
-  Edit3,
-  Trash2,
   ChevronDown,
   Check,
 } from 'lucide-react-native';
 import { PostCard } from '../../components/feed/PostCard';
+import { PostOwnerActionSheet } from '../../components/feed/PostOwnerActionSheet';
 import { QuickReplyModal } from '../../components/feed/QuickReplyModal';
 import { ReactionListModal } from '../../components/feed/ReactionListModal';
 import { EditPostModal } from '../../components/feed/EditPostModal';
-import { snapAlert } from '../../utils/snapAlert';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
+import { Avatar } from '../../components/common/Avatar';
 import { LocketPostSkeleton } from '../../components/common/Skeleton';
 import { postApi } from '../../api/postApi';
-import { chatApi } from '../../api/chatApi';
 import { relationshipApi } from '../../api/relationshipApi';
 import { PostDetailVModel, ReactionType } from '../../types/post.types';
 import { UserSummaryVModel } from '../../types/user.types';
-import { useChatStore } from '../../stores/useChatStore';
 import { subscribeChatRealtimeEvents } from '../../services/chatSocket';
 import { colors, commonStyles, radii, spacing, touchTarget } from '../../theme';
 import { useAuthStore } from '../../stores/useAuthStore';
+import {
+  applyOptimisticReaction,
+  applyReactionRealtimeEvent,
+  applyReactionResponse,
+  confirmDeletePost,
+  sendQuickReplyToPost,
+} from '../../hooks/usePostInteractions';
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
-import {
-  CANONICAL_EMOJIS,
-  areSameEmoji,
-  reactionTypeToEmoji,
-  resolvePostUserEmoji,
-} from '../../constants/reactions';
+import { snapToast } from '../../utils/snapToast';
 import { AppTabsParamList } from '../../navigation/AppTabs';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -108,12 +105,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [pageHeight, setPageHeight] = useState(0);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
-  const [toastState, setToastState] = useState<{
-    message: string;
-    conversationId?: number;
-    otherUser?: UserSummaryVModel | null;
-  } | null>(null);
-  const fetchConversations = useChatStore((s) => s.fetchConversations);
 
   const flatListRef = useRef<FlatList<PostDetailVModel>>(null);
   const postsRef = useRef<PostDetailVModel[]>([]);
@@ -125,7 +116,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   replyingPostRef.current = replyingPost !== null;
   const lastFetchedAtRef = useRef<number>(0);
   const lastRefreshParamRef = useRef<number | undefined>(undefined);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => {
@@ -137,7 +127,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     return () => {
       showSub.remove();
       hideSub.remove();
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -146,64 +135,12 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     const unsubscribe = subscribeChatRealtimeEvents({
       onPostReactionUpdated: (payload) => {
         setPosts((prev) =>
-          prev.map((p) => {
-            if (p.Id !== payload.PostId) return p;
-            const isSelfActor = Boolean(user?.Id && payload.ActorId === user.Id);
-            if (p.IsOwner) {
-              return {
-                ...p,
-                LikeCount: payload.TotalReactions,
-                TopReactions: Array.isArray(payload.TopReactions)
-                  ? payload.TopReactions
-                  : p.TopReactions,
-                TopReactionEmojis: Array.isArray(payload.TopReactionEmojis)
-                  ? payload.TopReactionEmojis
-                  : p.TopReactionEmojis,
-              };
-            }
-            return {
-              ...p,
-              LikeCount: 0,
-              TopReactions: [],
-              TopReactionEmojis: [],
-              UserReaction: isSelfActor
-                ? payload.IsReacted
-                  ? payload.CurrentReaction ?? null
-                  : null
-                : p.UserReaction,
-              UserReactionEmoji: isSelfActor
-                ? payload.IsReacted
-                  ? payload.CurrentReactionEmoji ??
-                    reactionTypeToEmoji(payload.CurrentReaction) ??
-                    null
-                  : null
-                : p.UserReactionEmoji,
-            };
-          })
+          prev.map((p) => applyReactionRealtimeEvent(p, payload, user?.Id))
         );
       },
     });
     return unsubscribe;
   }, [user?.Id]);
-
-  const showToast = useCallback(
-    (
-      message: string,
-      options?: { conversationId?: number; otherUser?: UserSummaryVModel | null }
-    ) => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      setToastState({
-        message,
-        conversationId: options?.conversationId,
-        otherUser: options?.otherUser,
-      });
-      toastTimerRef.current = setTimeout(
-        () => setToastState(null),
-        options?.conversationId ? 3800 : 2400
-      );
-    },
-    []
-  );
 
   const fetchFeed = useCallback(
     async (pageNumber: number = 1, refresh: boolean = false, activeFilter: FeedFilter = filter) => {
@@ -350,23 +287,9 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       // Strict Locket rule: post owners cannot react to their own posts
       if (!target || target.IsOwner) return;
 
-      const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || CANONICAL_EMOJIS.heart;
+      const { nextPost, targetEmoji } = applyOptimisticReaction(target, reactionType, emoji);
 
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.Id !== postId) return p;
-          const prevEmoji = resolvePostUserEmoji(p.UserReactionEmoji, p.UserReaction);
-          const isUnreacting = areSameEmoji(prevEmoji, targetEmoji);
-          return {
-            ...p,
-            UserReaction: isUnreacting ? null : reactionType,
-            UserReactionEmoji: isUnreacting ? null : targetEmoji,
-            LikeCount: 0,
-            TopReactions: [],
-            TopReactionEmojis: [],
-          };
-        })
-      );
+      setPosts((prev) => prev.map((p) => (p.Id === postId ? nextPost : p)));
 
       try {
         const res = await postApi.reactToPost(postId, reactionType, targetEmoji);
@@ -374,16 +297,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
           setPosts((prev) =>
             prev.map((p) =>
               p.Id === postId
-                ? {
-                    ...p,
-                    UserReaction: res.IsReacted ? res.CurrentReaction ?? reactionType : null,
-                    UserReactionEmoji: res.IsReacted
-                      ? res.CurrentReactionEmoji ?? targetEmoji
-                      : null,
-                    LikeCount: 0,
-                    TopReactions: [],
-                    TopReactionEmojis: [],
-                  }
+                ? applyReactionResponse(p, res, reactionType, targetEmoji)
                 : p
             )
           );
@@ -407,31 +321,14 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   }, []);
 
   const handleQuickReply = useCallback(
-    async (post: PostDetailVModel, text: string): Promise<boolean> => {
-      const targetName = post.Author?.FullName || post.Author?.UserName || 'bạn bè';
-      try {
-        const res = await chatApi.replyToPost({
-          PostId: post.Id,
-          Content: text,
+    (post: PostDetailVModel, text: string) =>
+      sendQuickReplyToPost(post, text, (conversationId, otherUser) => {
+        navigation.navigate('ChatDetail', {
+          conversationId,
+          initialOtherUser: otherUser,
         });
-        if (res.IsSuccess && res.Data) {
-          haptics.success();
-          fetchConversations();
-          showToast(`Đã gửi tới ${targetName}`, {
-            conversationId: res.Data.ConversationId,
-            otherUser: post.Author ?? null,
-          });
-          return true;
-        }
-        showToast(res.Message || 'Không thể gửi tin nhắn phản hồi.');
-        return false;
-      } catch (error) {
-        console.warn('Quick reply failed:', error);
-        showToast('Không thể gửi tin nhắn lúc này.');
-        return false;
-      }
-    },
-    [showToast, fetchConversations]
+      }),
+    [navigation]
   );
 
   const handleOwnerMenuPress = useCallback((targetPost: PostDetailVModel) => {
@@ -451,37 +348,34 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         setPosts((prev) =>
           prev.map((p) => (p.Id === targetPost.Id ? { ...p, IsPinned: !p.IsPinned } : p))
         );
-        showToast(
+        snapToast.success(
           targetPost.IsPinned ? 'Đã bỏ ghim khỏi trang cá nhân' : 'Đã ghim lên trang cá nhân'
         );
+      } else {
+        snapToast.error(res.Message || 'Không thể cập nhật trạng thái ghim.');
       }
     } catch (error) {
       console.warn('Toggle pin failed:', error);
+      snapToast.error('Không thể cập nhật trạng thái ghim lúc này.');
     }
   };
 
   const handleDeletePost = (targetPost: PostDetailVModel) => {
     setOwnerMenuPost(null);
-    const executeDelete = async () => {
+    confirmDeletePost(async () => {
       try {
         const res = await postApi.deletePost(targetPost.Id);
         if (res.IsSuccess) {
           haptics.success();
           setPosts((prev) => prev.filter((p) => p.Id !== targetPost.Id));
-          showToast('Đã xóa bài Snap');
+          snapToast.success('Đã xóa bài Snap');
+        } else {
+          snapToast.error(res.Message || 'Không thể xóa bài Snap.');
         }
       } catch (error) {
         console.warn('Delete post failed:', error);
+        snapToast.error('Không thể xóa bài Snap lúc này.');
       }
-    };
-
-    snapAlert.confirm({
-      title: 'Xóa bài Snap',
-      message: 'Ảnh và khoản chi tiêu gắn kèm sẽ bị xóa. Bạn chắc chắn chứ?',
-      confirmText: 'Xóa',
-      cancelText: 'Hủy',
-      destructive: true,
-      onConfirm: executeDelete,
     });
   };
 
@@ -509,8 +403,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
 
   const keyExtractor = useCallback((item: PostDetailVModel) => item.Id.toString(), []);
 
-  const userAvatar = user?.AvatarUrl ? getFullMediaUrl(user.AvatarUrl, 'avatar') : null;
-  const userInitial = (user?.FullName?.[0] || user?.UserName?.[0] || 'S').toUpperCase();
+  const userDisplayName = user?.FullName || user?.UserName || 'S';
 
   const isFiltered = filter.type !== 'all';
   const activeFilterLabel =
@@ -519,17 +412,17 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       : filter.type === 'me'
       ? 'Của tôi'
       : filter.friend.FullName || filter.friend.UserName || 'Bạn bè';
-  const activeFilterAvatar =
+  const activeFilterAvatarRaw =
     filter.type === 'me'
-      ? userAvatar
-      : filter.type === 'friend' && filter.friend.AvatarUrl
-      ? getFullMediaUrl(filter.friend.AvatarUrl, 'avatar')
-      : null;
-  const activeFilterInitial =
-    filter.type === 'me'
-      ? userInitial
+      ? user?.AvatarUrl
       : filter.type === 'friend'
-      ? (filter.friend.FullName?.[0] || filter.friend.UserName?.[0] || 'F').toUpperCase()
+      ? filter.friend.AvatarUrl
+      : null;
+  const activeFilterName =
+    filter.type === 'me'
+      ? userDisplayName
+      : filter.type === 'friend'
+      ? filter.friend.FullName || filter.friend.UserName || 'F'
       : 'S';
 
   const renderEmpty = () => {
@@ -622,13 +515,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
             accessibilityLabel="Mở trang cá nhân"
             hitSlop={touchTarget.hitSlopSm}
           >
-            {userAvatar ? (
-              <Image source={{ uri: userAvatar }} style={styles.headerAvatar} />
-            ) : (
-              <View style={[styles.headerAvatar, styles.headerAvatarFallback]}>
-                <Text style={styles.headerAvatarInitial}>{userInitial}</Text>
-              </View>
-            )}
+            <Avatar
+              uri={user?.AvatarUrl}
+              name={userDisplayName}
+              size={40}
+              borderColor={colors.primary}
+              borderWidth={1.5}
+            />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -645,13 +538,12 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
             hitSlop={touchTarget.hitSlopSm}
           >
             {isFiltered ? (
-              activeFilterAvatar ? (
-                <Image source={{ uri: activeFilterAvatar }} style={styles.pillMiniAvatar} />
-              ) : (
-                <View style={[styles.pillMiniAvatar, styles.pillMiniAvatarFallback]}>
-                  <Text style={styles.pillMiniAvatarInitial}>{activeFilterInitial}</Text>
-                </View>
-              )
+              <Avatar
+                uri={activeFilterAvatarRaw}
+                name={activeFilterName}
+                size={22}
+                fontSize={11}
+              />
             ) : null}
             <Text
               style={[
@@ -797,13 +689,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
                 ]}
                 onPress={() => handleChangeFilter({ type: 'me' })}
               >
-                {userAvatar ? (
-                  <Image source={{ uri: userAvatar }} style={styles.filterAvatar} />
-                ) : (
-                  <View style={[styles.filterAvatar, styles.filterAvatarFallback]}>
-                    <Text style={styles.filterAvatarInitial}>{userInitial}</Text>
-                  </View>
-                )}
+                <Avatar uri={user?.AvatarUrl} name={userDisplayName} size={26} fontSize={11} />
                 <Text
                   style={[
                     styles.filterOptionText,
@@ -821,11 +707,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
               {friends.length > 0 ? (
                 friends.map((friend) => {
                   const selected = filter.type === 'friend' && filter.friend.Id === friend.Id;
-                  const fAvatar = friend.AvatarUrl
-                    ? getFullMediaUrl(friend.AvatarUrl, 'avatar')
-                    : null;
                   const fName = friend.FullName || friend.UserName || 'Bạn bè';
-                  const fInitial = (fName[0] || 'F').toUpperCase();
 
                   return (
                     <TouchableOpacity
@@ -836,13 +718,7 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
                       ]}
                       onPress={() => handleChangeFilter({ type: 'friend', friend })}
                     >
-                      {fAvatar ? (
-                        <Image source={{ uri: fAvatar }} style={styles.filterAvatar} />
-                      ) : (
-                        <View style={[styles.filterAvatar, styles.filterAvatarFallback]}>
-                          <Text style={styles.filterAvatarInitial}>{fInitial}</Text>
-                        </View>
-                      )}
+                      <Avatar uri={friend.AvatarUrl} name={fName} size={26} fontSize={11} />
                       <Text
                         style={[
                           styles.filterOptionText,
@@ -874,30 +750,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         </Pressable>
       </Modal>
 
-      {/* Interactive Toast for Instant Reply */}
-      {toastState ? (
-        <View style={styles.toastContainer}>
-          <CheckCircle2 color={colors.receive} size={16} />
-          <Text style={styles.toastText}>{toastState.message}</Text>
-          {toastState.conversationId ? (
-            <TouchableOpacity
-              style={styles.toastActionBtn}
-              onPress={() => {
-                const targetId = toastState.conversationId!;
-                const targetUser = toastState.otherUser ?? null;
-                setToastState(null);
-                navigation.navigate('ChatDetail', {
-                  conversationId: targetId,
-                  initialOtherUser: targetUser,
-                });
-              }}
-            >
-              <Text style={styles.toastActionText}>Xem chat</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      ) : null}
-
       <ReactionListModal
         visible={selectedReactionPostId !== null}
         postId={selectedReactionPostId}
@@ -923,58 +775,18 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
         onClose={() => setEditingPost(null)}
         onSaved={(updated) => {
           setPosts((prev) => prev.map((p) => (p.Id === updated.Id ? updated : p)));
-          showToast('Đã cập nhật bài Snap');
+          snapToast.success('Đã cập nhật bài Snap');
         }}
       />
 
-      {/* Owner Action Sheet */}
-      <Modal
+      <PostOwnerActionSheet
         visible={ownerMenuPost !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setOwnerMenuPost(null)}
-      >
-        <View style={styles.sheetBackdrop}>
-          <Pressable style={styles.sheetDismiss} onPress={() => setOwnerMenuPost(null)} />
-          <View style={styles.sheetCard}>
-            <Text style={styles.sheetTitle}>Tùy chọn bài Snap</Text>
-
-            <TouchableOpacity
-              style={styles.sheetRow}
-              onPress={() => ownerMenuPost && handleTogglePin(ownerMenuPost)}
-            >
-              <Pin color={colors.primary} size={20} />
-              <Text style={styles.sheetRowText}>
-                {ownerMenuPost?.IsPinned ? 'Bỏ ghim khỏi trang cá nhân' : 'Ghim lên trang cá nhân'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sheetRow}
-              onPress={() => {
-                const target = ownerMenuPost;
-                setOwnerMenuPost(null);
-                if (target) setEditingPost(target);
-              }}
-            >
-              <Edit3 color={colors.text} size={20} />
-              <Text style={styles.sheetRowText}>Chỉnh sửa nội dung & chi tiêu</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.sheetRow}
-              onPress={() => ownerMenuPost && handleDeletePost(ownerMenuPost)}
-            >
-              <Trash2 color={colors.owe} size={20} />
-              <Text style={[styles.sheetRowText, { color: colors.owe }]}>Xóa bài Snap</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.sheetCancel} onPress={() => setOwnerMenuPost(null)}>
-              <Text style={styles.sheetCancelText}>Đóng</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+        post={ownerMenuPost}
+        onClose={() => setOwnerMenuPost(null)}
+        onTogglePin={handleTogglePin}
+        onEdit={(target) => setEditingPost(target)}
+        onDelete={handleDeletePost}
+      />
     </SafeAreaView>
   );
 };
@@ -1010,21 +822,6 @@ const styles = StyleSheet.create({
   centerFilterPillActive: {
     backgroundColor: colors.primaryTint,
     borderColor: colors.photoPillBorder,
-  },
-  pillMiniAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  pillMiniAvatarFallback: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pillMiniAvatarInitial: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '800',
   },
   centerFilterText: {
     color: colors.text,
@@ -1079,21 +876,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceLight,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  filterAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-  },
-  filterAvatarFallback: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterAvatarInitial: {
-    color: colors.primary,
-    fontSize: 11,
-    fontWeight: '800',
   },
   filterDivider: {
     height: 1,
@@ -1164,7 +946,7 @@ const styles = StyleSheet.create({
     borderColor: colors.background,
   },
   requestBadgeText: {
-    color: '#FFFFFF',
+    color: colors.white,
     fontSize: 10,
     fontWeight: '800',
   },
@@ -1173,23 +955,6 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-  },
-  headerAvatarFallback: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerAvatarInitial: {
-    color: colors.primary,
-    fontSize: 16,
-    fontWeight: '800',
   },
   emptyContainer: {
     alignItems: 'center',
@@ -1235,91 +1000,5 @@ const styles = StyleSheet.create({
     color: colors.onPrimary,
     fontWeight: '700',
     fontSize: 15,
-  },
-  toastContainer: {
-    position: 'absolute',
-    top: 66,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceLight,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    zIndex: 500,
-    elevation: 10,
-  },
-  toastText: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  toastActionBtn: {
-    marginLeft: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primary,
-  },
-  toastActionText: {
-    color: colors.onPrimary,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    justifyContent: 'flex-end',
-  },
-  sheetDismiss: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  sheetCard: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    padding: spacing.lg,
-    paddingBottom: 28,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  sheetTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  sheetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 50,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  sheetRowText: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  sheetCancel: {
-    marginTop: 10,
-    minHeight: 46,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetCancelText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

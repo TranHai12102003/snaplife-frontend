@@ -10,15 +10,14 @@ import {
   Platform,
   ActivityIndicator,
   Keyboard,
-  Dimensions,
   LayoutChangeEvent,
+  useWindowDimensions,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowUp } from 'lucide-react-native';
 import { PostDetailVModel } from '../../types/post.types';
 import { colors, radii, touchTarget } from '../../theme';
-import { getFullMediaUrl } from '../../utils/formatters';
+import { Avatar } from '../common/Avatar';
 import { haptics } from '../../utils/haptics';
 
 export interface QuickReplyModalProps {
@@ -35,6 +34,7 @@ export const QuickReplyModal: React.FC<QuickReplyModalProps> = ({
   onSubmit,
 }) => {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [text, setText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -97,7 +97,6 @@ export const QuickReplyModal: React.FC<QuickReplyModalProps> = ({
   if (!post) return null;
 
   const authorDisplayName = post.Author?.FullName || post.Author?.UserName || 'bạn bè';
-  const authorAvatar = post.Author?.AvatarUrl ? getFullMediaUrl(post.Author.AvatarUrl) : null;
   const trimmed = text.trim();
   const canSend = trimmed.length > 0 && !isSending;
 
@@ -116,8 +115,7 @@ export const QuickReplyModal: React.FC<QuickReplyModalProps> = ({
       return keyboardHeight + 10;
     }
 
-    const screenHeight = Dimensions.get('screen').height;
-    const modalAlreadyResized = rootHeight > 0 && rootHeight < screenHeight - keyboardHeight + 48;
+    const modalAlreadyResized = rootHeight > 0 && rootHeight < windowHeight - keyboardHeight + 48;
     return modalAlreadyResized ? 12 : keyboardHeight + 10;
   };
 
@@ -168,19 +166,12 @@ export const QuickReplyModal: React.FC<QuickReplyModalProps> = ({
         >
           {/* Minimal Borderless Centered Header: [Avatar] Đang trả lời / Tên */}
           <View style={styles.replyHeader} pointerEvents="none">
-            {authorAvatar ? (
-              <Image
-                source={{ uri: authorAvatar }}
-                style={styles.headerAvatar}
-                cachePolicy="memory-disk"
-              />
-            ) : (
-              <View style={[styles.headerAvatar, styles.avatarFallback]}>
-                <Text style={styles.avatarInitial}>
-                  {authorDisplayName[0]?.toUpperCase() || 'S'}
-                </Text>
-              </View>
-            )}
+            <Avatar
+              uri={post.Author?.AvatarUrl}
+              name={authorDisplayName}
+              size={38}
+              borderColor={post.Author?.AvatarUrl ? undefined : colors.borderStrong}
+            />
 
             <View style={styles.headerTextCol}>
               <Text style={styles.replyingLabel}>Đang trả lời</Text>
@@ -257,23 +248,6 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 14,
     paddingHorizontal: 12,
-  },
-  headerAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-  },
-  avatarFallback: {
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  avatarInitial: {
-    color: colors.primary,
-    fontSize: 15,
-    fontWeight: '800',
   },
   headerTextCol: {
     flexShrink: 1,

@@ -8,6 +8,7 @@ import {
   formatRelativeTime,
   getFullMediaUrl,
 } from '../../utils/formatters';
+import { Avatar } from '../common/Avatar';
 
 interface SnapReplyBubbleProps {
   repliedPost: RepliedPostSnapshotVModel;
@@ -28,9 +29,6 @@ export const SnapReplyBubble: React.FC<SnapReplyBubbleProps> = ({
   }
 
   const thumbUrl = repliedPost.ThumbnailUrl ? getFullMediaUrl(repliedPost.ThumbnailUrl) : null;
-  const authorAvatarUrl = repliedPost.AuthorAvatarUrl
-    ? getFullMediaUrl(repliedPost.AuthorAvatarUrl)
-    : null;
   const authorLabel =
     repliedPost.AuthorName || repliedPost.AuthorUserName || 'Bạn bè';
   const timeLabel = formatRelativeTime(repliedPost.PostCreatedDate)
@@ -61,19 +59,13 @@ export const SnapReplyBubble: React.FC<SnapReplyBubbleProps> = ({
 
       {/* Top-left translucent Author + Time pill (Locket-style) */}
       <View style={styles.topPill}>
-        {authorAvatarUrl ? (
-          <Image
-            source={{ uri: authorAvatarUrl }}
-            style={styles.authorAvatar}
-            cachePolicy="memory-disk"
-          />
-        ) : (
-          <View style={[styles.authorAvatar, styles.authorAvatarFallback]}>
-            <Text style={styles.authorInitial}>
-              {(authorLabel[0] || 'S').toUpperCase()}
-            </Text>
-          </View>
-        )}
+        <Avatar
+          uri={repliedPost.AuthorAvatarUrl}
+          name={authorLabel}
+          size={22}
+          fallbackTone="primary"
+          fontSize={11}
+        />
         <Text style={styles.authorName} numberOfLines={1}>
           {authorLabel}
         </Text>
@@ -132,21 +124,6 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 8,
     borderRadius: radii.pill,
-  },
-  authorAvatar: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-  },
-  authorAvatarFallback: {
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  authorInitial: {
-    color: colors.onPrimary,
-    fontSize: 11,
-    fontWeight: '800',
   },
   authorName: {
     color: colors.text,

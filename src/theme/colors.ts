@@ -9,8 +9,14 @@ export const colors = {
   surface: '#16161D',
   surfaceLight: '#22222D',
   surfaceHover: '#2B2B38',
+  unreadSurface: '#191922',
   border: '#2A2A37',
   borderStrong: '#3E3E52',
+  white: '#FFFFFF',
+
+  // Camera Front Ring-Light (warm studio fill + high-contrast dark ink)
+  ringLightBg: '#FFF1DB',
+  ringLightInk: '#18181B',
 
   // Brand (Locket-style Warm Snap Gold + Social Rose)
   primary: '#FFC837',
@@ -36,10 +42,15 @@ export const colors = {
 
   // System & Feedback
   success: '#34D399',
+  successBorder: 'rgba(34, 197, 94, 0.34)',
   error: '#FB7185',
+  errorBorder: 'rgba(239, 68, 68, 0.36)',
   warning: '#FBBF24',
   info: '#60A5FA',
   infoBg: 'rgba(96, 165, 250, 0.15)',
+  toastSuccessBg: '#102820',
+  toastErrorBg: '#2B131A',
+  toastInfoBg: '#132033',
 
   // Overlays & Photo Pills
   overlay: 'rgba(0, 0, 0, 0.72)',
