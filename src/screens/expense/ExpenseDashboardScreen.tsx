@@ -23,7 +23,7 @@ import {
 } from '../../theme';
 import { expenseApi } from '../../api/expenseApi';
 import { ExpenseSummaryVModel, FoodCalendarDayVModel } from '../../types/expense.types';
-import { formatCurrency, formatDate, getFullMediaUrl } from '../../utils/formatters';
+import { formatCurrency, formatDate, getFullMediaUrl, parseDateOnlyParts } from '../../utils/formatters';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import { DashboardSkeleton } from '../../components/common/Skeleton';
 import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
@@ -123,18 +123,20 @@ export const ExpenseDashboardScreen: React.FC = () => {
 
   const openDayHistory = useCallback(
     (day: FoodCalendarDayVModel) => {
-      const parsed = new Date(day.Date);
-      if (Number.isNaN(parsed.getTime())) {
+      const parts = parseDateOnlyParts(day.Date);
+      if (!parts) {
         navigation.navigate('ExpenseHistory');
         return;
       }
-      const from = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 0, 0, 0);
-      const to = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate(), 23, 59, 59, 999);
+      const from = new Date(parts.year, parts.month - 1, parts.day, 0, 0, 0);
+      const to = new Date(parts.year, parts.month - 1, parts.day, 23, 59, 59, 999);
+      const dd = String(parts.day).padStart(2, '0');
+      const mm = String(parts.month).padStart(2, '0');
       haptics.light();
       navigation.navigate('ExpenseHistory', {
         initialFromDate: from.toISOString(),
         initialToDate: to.toISOString(),
-        initialDateLabel: `Ngày ${parsed.toLocaleDateString('vi-VN')}`,
+        initialDateLabel: `Ngày ${dd}/${mm}/${parts.year}`,
       });
     },
     [navigation]

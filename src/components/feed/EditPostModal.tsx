@@ -486,23 +486,6 @@ const styles = StyleSheet.create({
   singleLineCaptionInputWarning: {
     borderColor: colors.primary,
   },
-  iconInputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surfaceLight,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-    height: 48,
-    marginBottom: spacing.base,
-  },
-  iconTextInput: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 14,
-  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

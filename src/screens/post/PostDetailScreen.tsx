@@ -29,6 +29,8 @@ import { EditPostModal } from '../../components/feed/EditPostModal';
 import { PhotoViewerModal } from '../../components/feed/PhotoViewerModal';
 import { CategoryIcon } from '../../components/common/CategoryIcon';
 import {
+  CANONICAL_EMOJIS,
+  areSameEmoji,
   reactionTypeToEmoji,
   resolvePostUserEmoji,
 } from '../../constants/reactions';
@@ -135,9 +137,9 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
   const handleReact = async (id: number, reactionType: ReactionType, emoji?: string) => {
     if (!post || post.IsOwner) return;
     const snapshot = post;
-    const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || '❤️';
+    const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || CANONICAL_EMOJIS.heart;
     const prevEmoji = resolvePostUserEmoji(post.UserReactionEmoji, post.UserReaction);
-    const isUnreacting = prevEmoji === targetEmoji;
+    const isUnreacting = areSameEmoji(prevEmoji, targetEmoji);
 
     setPost({
       ...post,
@@ -267,10 +269,8 @@ export const PostDetailScreen: React.FC<PostDetailScreenProps> = ({ navigation, 
           >
             <PostCard
               post={post}
-              variant="locket"
               onReact={handleReact}
               onReactionPress={post.IsOwner ? () => setShowReactionList(true) : undefined}
-              onQuickReply={handleQuickReply}
               onOpenQuickReply={() => setShowQuickReply(true)}
               onOwnerMenuPress={() => setShowOwnerSheet(true)}
               onPhotoPress={() => setShowPhotoViewer(true)}

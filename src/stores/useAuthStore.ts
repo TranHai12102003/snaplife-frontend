@@ -13,6 +13,7 @@ import {
   normalizePermissionsMap,
 } from '../utils/permissionEngine';
 import { useChatStore } from './useChatStore';
+import { useExpenseStore } from './useExpenseStore';
 
 interface AuthState {
   token: string | null;
@@ -168,6 +169,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       removeStorageItem(API_CONFIG.USER_INFO_KEY),
     ]);
     useChatStore.getState().reset();
+    useExpenseStore.getState().reset();
 
     set({
       token: null,

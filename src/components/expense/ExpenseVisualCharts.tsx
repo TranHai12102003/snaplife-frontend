@@ -7,7 +7,7 @@ import {
 } from '../../types/expense.types';
 import { colors, radii, spacing, tabularNums } from '../../theme';
 import { CategoryIcon, getCategoryVisual } from '../common/CategoryIcon';
-import { formatCompactCurrency, formatCurrency } from '../../utils/formatters';
+import { formatCompactCurrency, formatCurrency, parseDateOnlyParts } from '../../utils/formatters';
 
 interface ExpenseVisualChartsProps {
   categories: ExpenseCategoryBreakdownVModel[];
@@ -41,9 +41,9 @@ export const ExpenseVisualCharts: React.FC<ExpenseVisualChartsProps> = ({
       { label: 'Tuần 5', total: 0 },
     ];
     (calendarDays || []).forEach((day) => {
-      const d = new Date(day.Date).getDate();
-      if (!Number.isNaN(d)) {
-        const idx = Math.min(Math.floor((d - 1) / 7), 4);
+      const parts = parseDateOnlyParts(day.Date);
+      if (parts) {
+        const idx = Math.min(Math.floor((parts.day - 1) / 7), 4);
         buckets[idx].total += day.TotalAmount || 0;
       }
     });

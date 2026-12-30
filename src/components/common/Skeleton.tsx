@@ -65,25 +65,6 @@ export const SkeletonBox: React.FC<SkeletonBoxProps> = ({
   );
 };
 
-export const PostCardSkeleton: React.FC = () => (
-  <View style={styles.postCard}>
-    <View style={styles.postHeader}>
-      <SkeletonBox width={40} height={40} borderRadius={20} />
-      <View style={styles.headerMeta}>
-        <SkeletonBox width="45%" height={14} />
-        <SkeletonBox width="30%" height={11} style={{ marginTop: 6 }} />
-      </View>
-    </View>
-    <View style={styles.photoBox}>
-      <SkeletonBox width="100%" height={320} borderRadius={radii.lg} />
-    </View>
-    <View style={styles.postFooter}>
-      <SkeletonBox width="70%" height={13} />
-      <SkeletonBox width="100%" height={42} borderRadius={radii.pill} style={{ marginTop: 12 }} />
-    </View>
-  </View>
-);
-
 export const LocketPostSkeleton: React.FC = () => (
   <View style={styles.locketWrap}>
     <SkeletonBox width="100%" height={360} borderRadius={38} />
@@ -115,30 +96,6 @@ export const DashboardSkeleton: React.FC = () => (
 const styles = StyleSheet.create({
   box: {
     backgroundColor: colors.surfaceLight,
-  },
-  postCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.lg,
-    overflow: 'hidden',
-  },
-  postHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
-  },
-  headerMeta: {
-    flex: 1,
-    marginLeft: spacing.md,
-  },
-  photoBox: {
-    paddingHorizontal: spacing.md,
-  },
-  postFooter: {
-    padding: spacing.base,
   },
   locketWrap: {
     width: '100%',

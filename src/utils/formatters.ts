@@ -135,6 +135,31 @@ export const formatRelativeTime = (dateStr?: string | null): string => {
 };
 
 /**
+ * Safely parse a backend DateOnly ("YYYY-MM-DD") or ISO date string into local calendar parts
+ * without UTC-midnight timezone day shifts.
+ */
+export const parseDateOnlyParts = (
+  raw?: string | null
+): { year: number; month: number; day: number } | null => {
+  if (!raw) return null;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim());
+  if (isoMatch) {
+    return {
+      year: Number(isoMatch[1]),
+      month: Number(isoMatch[2]),
+      day: Number(isoMatch[3]),
+    };
+  }
+  const parsed = parseServerDate(raw);
+  if (!parsed) return null;
+  return {
+    year: parsed.getFullYear(),
+    month: parsed.getMonth() + 1,
+    day: parsed.getDate(),
+  };
+};
+
+/**
  * Format Date object or ISO string to dd/MM/yyyy in local timezone
  */
 export const formatDate = (dateInput?: string | Date | null): string => {
