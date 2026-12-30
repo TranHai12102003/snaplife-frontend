@@ -52,6 +52,8 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
 import {
+  CANONICAL_EMOJIS,
+  areSameEmoji,
   reactionTypeToEmoji,
   resolvePostUserEmoji,
 } from '../../constants/reactions';
@@ -103,7 +105,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
   const [ownerMenuPost, setOwnerMenuPost] = useState<PostDetailVModel | null>(null);
   const [editingPost, setEditingPost] = useState<PostDetailVModel | null>(null);
   const [viewingPhotoPost, setViewingPhotoPost] = useState<PostDetailVModel | null>(null);
-  const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
   const [pageHeight, setPageHeight] = useState(0);
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
@@ -349,13 +350,13 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       // Strict Locket rule: post owners cannot react to their own posts
       if (!target || target.IsOwner) return;
 
-      const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || '❤️';
+      const targetEmoji = emoji?.trim() || reactionTypeToEmoji(reactionType) || CANONICAL_EMOJIS.heart;
 
       setPosts((prev) =>
         prev.map((p) => {
           if (p.Id !== postId) return p;
           const prevEmoji = resolvePostUserEmoji(p.UserReactionEmoji, p.UserReaction);
-          const isUnreacting = prevEmoji === targetEmoji;
+          const isUnreacting = areSameEmoji(prevEmoji, targetEmoji);
           return {
             ...p,
             UserReaction: isUnreacting ? null : reactionType,
@@ -433,11 +434,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     [showToast, fetchConversations]
   );
 
-  const handleReactionBarVisibilityChange = useCallback((isOpen: boolean) => {
-    setIsReactionBarOpen(isOpen);
-    flatListRef.current?.setNativeProps?.({ scrollEnabled: !isOpen });
-  }, []);
-
   const handleOwnerMenuPress = useCallback((targetPost: PostDetailVModel) => {
     setOwnerMenuPost(targetPost);
   }, []);
@@ -493,12 +489,10 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
     ({ item }) => (
       <PostCard
         post={item}
-        variant="locket"
         viewportHeight={pageHeight || undefined}
         onReact={handleReact}
         onReactionPress={handleReactionPress}
         onOpenQuickReply={handleOpenQuickReply}
-        onReactionBarVisibilityChange={handleReactionBarVisibilityChange}
         onOwnerMenuPress={handleOwnerMenuPress}
         onPhotoPress={handlePhotoPress}
       />
@@ -508,7 +502,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
       handleReact,
       handleReactionPress,
       handleOpenQuickReply,
-      handleReactionBarVisibilityChange,
       handleOwnerMenuPress,
       handlePhotoPress,
     ]
@@ -713,7 +706,6 @@ export const FeedScreen: React.FC<FeedScreenProps> = ({ navigation, route }) => 
             data={posts}
             keyExtractor={keyExtractor}
             renderItem={renderPostItem}
-            scrollEnabled={!isReactionBarOpen}
             pagingEnabled={pageHeight > 0}
             snapToInterval={pageHeight > 0 ? pageHeight : undefined}
             snapToAlignment="start"

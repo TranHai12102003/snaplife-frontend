@@ -28,6 +28,8 @@ import {
   formatCompactCurrency,
   formatCurrency,
   getFullMediaUrl,
+  parseDateOnlyParts,
+  parseServerDate,
 } from '../../utils/formatters';
 import { CategoryIcon } from '../common/CategoryIcon';
 import { haptics } from '../../utils/haptics';
@@ -47,27 +49,9 @@ interface CalendarCell {
   data?: FoodCalendarDayVModel;
 }
 
-function parseDateParts(raw: string): { year: number; month: number; day: number } | null {
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
-  if (isoMatch) {
-    return {
-      year: Number(isoMatch[1]),
-      month: Number(isoMatch[2]),
-      day: Number(isoMatch[3]),
-    };
-  }
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return {
-    year: parsed.getFullYear(),
-    month: parsed.getMonth() + 1,
-    day: parsed.getDate(),
-  };
-}
-
 function formatDayHeading(raw?: string): string {
   if (!raw) return '';
-  const parts = parseDateParts(raw);
+  const parts = parseDateOnlyParts(raw);
   if (!parts) return raw;
   const d = String(parts.day).padStart(2, '0');
   const m = String(parts.month).padStart(2, '0');
@@ -75,9 +59,8 @@ function formatDayHeading(raw?: string): string {
 }
 
 function formatSnapTime(raw?: string): string {
-  if (!raw) return '';
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return '';
+  const parsed = parseServerDate(raw);
+  if (!parsed) return '';
   return parsed.toLocaleTimeString('vi-VN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -106,7 +89,7 @@ export const FoodCalendarGrid: React.FC<FoodCalendarGridProps> = ({
   const dayMap = useMemo(() => {
     const map = new Map<number, FoodCalendarDayVModel>();
     (days || []).forEach((item) => {
-      const parts = parseDateParts(item.Date);
+      const parts = parseDateOnlyParts(item.Date);
       if (parts) {
         map.set(parts.day, item);
       }
