@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Users, Camera, Wallet, MessageCircle } from 'lucide-react-native';
 import { colors, fonts, radii } from '../theme';
 import { FeedScreen } from '../screens/feed/FeedScreen';
-import { SquadListScreen } from '../screens/squad/SquadListScreen';
+import { FriendsScreen } from '../screens/friends/FriendsScreen';
 import { SnapCameraScreen } from '../screens/camera/SnapCameraScreen';
 import { ExpenseDashboardScreen } from '../screens/expense/ExpenseDashboardScreen';
 import { ChatListScreen } from '../screens/chat/ChatListScreen';
@@ -13,7 +13,7 @@ import { useChatStore } from '../stores/useChatStore';
 
 export type AppTabsParamList = {
   FeedTab: { refreshTimestamp?: number } | undefined;
-  SquadTab: undefined;
+  FriendsTab: undefined;
   CameraTab: undefined;
   ExpenseTab: undefined;
   ChatTab: undefined;
@@ -66,7 +66,7 @@ export const AppTabs = () => {
         tabBarStyle: [
           styles.tabBar,
           {
-            height: 58 + bottomInset,
+            height: 62 + bottomInset,
             paddingBottom: bottomInset,
           },
         ],
@@ -87,11 +87,11 @@ export const AppTabs = () => {
       />
 
       <Tab.Screen
-        name="SquadTab"
-        component={SquadListScreen}
+        name="FriendsTab"
+        component={FriendsScreen}
         options={{
-          tabBarLabel: 'Hội nhóm',
-          tabBarAccessibilityLabel: 'Hội nhóm và chia tiền',
+          tabBarLabel: 'Bạn bè',
+          tabBarAccessibilityLabel: 'Danh sách bạn bè và lời mời kết bạn',
           tabBarIcon: ({ focused }) => <TabIcon focused={focused} icon={Users} />,
         }}
       />
@@ -121,7 +121,7 @@ export const AppTabs = () => {
         component={ChatListScreen}
         options={{
           tabBarLabel: 'Tin nhắn',
-          tabBarAccessibilityLabel: 'Tin nhắn và trò chuyện nhóm',
+          tabBarAccessibilityLabel: 'Tin nhắn trực tiếp với bạn bè',
           tabBarIcon: ({ focused }) => (
             <TabIcon focused={focused} icon={MessageCircle} badgeCount={totalUnreadCount} />
           ),
@@ -142,6 +142,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: fonts.bold,
     fontSize: 11,
+    lineHeight: 15,
     marginTop: 2,
   },
   tabIconWrapper: {

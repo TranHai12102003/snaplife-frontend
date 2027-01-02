@@ -40,6 +40,16 @@ export interface LogoutRequest {
   AllDevices?: boolean;
 }
 
+export interface ChangePasswordRequest {
+  CurrentPassword: string;
+  NewPassword: string;
+  ConfirmNewPassword: string;
+}
+
+export interface DeactivateAccountRequest {
+  Password: string;
+}
+
 export interface LoginResponse {
   Token?: string;
   RefreshToken?: string;

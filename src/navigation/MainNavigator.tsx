@@ -8,6 +8,8 @@ import { PostDetailScreen } from '../screens/post/PostDetailScreen';
 import { ExpenseHistoryScreen } from '../screens/expense/ExpenseHistoryScreen';
 import { AdminPermissionScreen } from '../screens/admin/AdminPermissionScreen';
 import { ChatDetailScreen } from '../screens/chat/ChatDetailScreen';
+import { SettingsScreen } from '../screens/settings/SettingsScreen';
+import { BlockedUsersScreen } from '../screens/settings/BlockedUsersScreen';
 import { UserSummaryVModel } from '../types/user.types';
 import { colors } from '../theme';
 
@@ -25,6 +27,8 @@ export type MainStackParamList = {
       }
     | undefined;
   AdminPermissions: undefined;
+  Settings: undefined;
+  BlockedUsers: undefined;
   ChatDetail: {
     conversationId: number;
     initialOtherUser?: UserSummaryVModel | null;
@@ -47,6 +51,8 @@ export const MainNavigator = () => {
       <Stack.Screen name="PostDetail" component={PostDetailScreen} />
       <Stack.Screen name="ExpenseHistory" component={ExpenseHistoryScreen} />
       <Stack.Screen name="AdminPermissions" component={AdminPermissionScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
       <Stack.Screen name="ChatDetail" component={ChatDetailScreen} />
     </Stack.Navigator>
   );

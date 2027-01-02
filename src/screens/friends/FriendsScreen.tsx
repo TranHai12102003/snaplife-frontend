@@ -12,7 +12,7 @@ import {
   Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import {
   ChevronLeft,
   Search,
@@ -62,6 +62,8 @@ const confirmAction = (title: string, message: string, onConfirm: () => void) =>
 
 export const FriendsScreen: React.FC = () => {
   const navigation = useNavigation();
+  const route = useRoute();
+  const isTabScreen = route.name === 'FriendsTab';
   const currentUser = useAuthStore((state) => state.user);
 
   const [activeTab, setActiveTab] = useState<FriendsTab>('friends');
@@ -428,15 +430,17 @@ export const FriendsScreen: React.FC = () => {
       {/* Header */}
       <View style={commonStyles.screenHeader}>
         <View style={commonStyles.row}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại"
-            hitSlop={touchTarget.hitSlopSm}
-          >
-            <ChevronLeft color={colors.text} size={24} />
-          </TouchableOpacity>
+          {!isTabScreen && navigation.canGoBack() ? (
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={styles.backBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
+              hitSlop={touchTarget.hitSlopSm}
+            >
+              <ChevronLeft color={colors.text} size={24} />
+            </TouchableOpacity>
+          ) : null}
           <Text style={typography.h2}>Bạn bè</Text>
         </View>
       </View>

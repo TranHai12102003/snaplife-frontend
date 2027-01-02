@@ -13,7 +13,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
 import {
-  LogOut,
+  Settings,
   Sparkles,
   Image as ImageIcon,
   ChevronLeft,
@@ -41,7 +41,6 @@ import { PostDetailVModel } from '../../types/post.types';
 import { UserProfileVModel } from '../../types/user.types';
 import { formatCompactCurrency, formatCurrency, getFullMediaUrl } from '../../utils/formatters';
 import { haptics } from '../../utils/haptics';
-import { snapAlert } from '../../utils/snapAlert';
 import { EditProfileModal } from '../../components/profile/EditProfileModal';
 import { Avatar } from '../../components/common/Avatar';
 import { MainStackParamList } from '../../navigation/MainNavigator';
@@ -55,7 +54,6 @@ type ProfileNavProp = NativeStackNavigationProp<MainStackParamList>;
 export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<ProfileNavProp>();
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
   const refreshProfile = useAuthStore((state) => state.refreshProfile);
   const { canAccessAdmin } = usePermission();
 
@@ -154,17 +152,6 @@ export const ProfileScreen: React.FC = () => {
     }, [loadAll])
   );
 
-  const handleLogout = () => {
-    snapAlert.confirm({
-      title: 'Đăng xuất',
-      message: 'Bạn có chắc chắn muốn đăng xuất khỏi SnapLife?',
-      confirmText: 'Đăng xuất',
-      cancelText: 'Hủy',
-      destructive: true,
-      onConfirm: () => logout(),
-    });
-  };
-
   const resolvedAvatar = profileDetail?.AvatarUrl || user?.AvatarUrl;
   const displayName =
     profileDetail?.FullName || user?.FullName || user?.UserName || 'Người dùng Snap';
@@ -191,13 +178,16 @@ export const ProfileScreen: React.FC = () => {
           <Text style={typography.h3}>@{user?.UserName || 'snapuser'}</Text>
         </View>
         <TouchableOpacity
-          onPress={handleLogout}
-          style={styles.logoutBtn}
+          onPress={() => {
+            haptics.light();
+            navigation.navigate('Settings');
+          }}
+          style={styles.settingsBtn}
           accessibilityRole="button"
-          accessibilityLabel="Đăng xuất"
+          accessibilityLabel="Mở cài đặt"
           hitSlop={touchTarget.hitSlopSm}
         >
-          <LogOut color={colors.error} size={22} />
+          <Settings color={colors.text} size={22} />
         </TouchableOpacity>
       </View>
 
@@ -470,7 +460,7 @@ const styles = StyleSheet.create({
     marginLeft: -10,
     marginRight: 4,
   },
-  logoutBtn: {
+  settingsBtn: {
     width: 44,
     height: 44,
     alignItems: 'center',

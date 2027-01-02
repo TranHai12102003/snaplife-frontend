@@ -11,7 +11,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Image } from 'expo-image';
-import { Wallet, ChevronLeft, ChevronRight, ReceiptText, Tag, History } from 'lucide-react-native';
+import {
+  Wallet,
+  ChevronLeft,
+  ChevronRight,
+  ReceiptText,
+  Tag,
+  History,
+  CheckCircle2,
+  AlertTriangle,
+  Edit3,
+} from 'lucide-react-native';
 import {
   colors,
   commonStyles,
@@ -30,6 +40,8 @@ import { FoodCalendarGrid } from '../../components/expense/FoodCalendarGrid';
 import { ExpenseVisualCharts } from '../../components/expense/ExpenseVisualCharts';
 import { CategoryManagementModal } from '../../components/expense/CategoryManagementModal';
 import { QuickCategoryModal } from '../../components/expense/QuickCategoryModal';
+import { MonthlyBudgetModal } from '../../components/settings/MonthlyBudgetModal';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { haptics } from '../../utils/haptics';
 import { MainStackParamList } from '../../navigation/MainNavigator';
 
@@ -72,6 +84,10 @@ export const ExpenseDashboardScreen: React.FC = () => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
+
+  const monthlyExpenseBudget = useSettingsStore((s) => s.monthlyExpenseBudget);
+  const fetchRemoteSettings = useSettingsStore((s) => s.fetchRemoteSettings);
 
   const currentMonth = currentDate.getMonth() + 1;
   const currentYear = currentDate.getFullYear();
@@ -106,7 +122,8 @@ export const ExpenseDashboardScreen: React.FC = () => {
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [loadData])
+      fetchRemoteSettings();
+    }, [loadData, fetchRemoteSettings])
   );
 
   const onRefresh = useCallback(() => {
@@ -274,6 +291,77 @@ export const ExpenseDashboardScreen: React.FC = () => {
                 </Text>
               </View>
             </View>
+
+            {/* Monthly Expense Budget Progress (shown in Month tab when budget > 0) */}
+            {period === 'month' && monthlyExpenseBudget && monthlyExpenseBudget > 0 ? (() => {
+              const spent = summary?.TotalAmount || 0;
+              const pct = (spent / monthlyExpenseBudget) * 100;
+              const clampedPct = Math.min(Math.max(pct, 0), 100);
+              const isOver = pct >= 100;
+              const isWarning = !isOver && pct >= 80;
+              const barColor = isOver
+                ? colors.owe
+                : isWarning
+                ? colors.warning
+                : colors.receive;
+              const badgeBg = isOver
+                ? colors.oweBg
+                : isWarning
+                ? colors.pendingBg
+                : colors.receiveBg;
+              const diff = Math.abs(monthlyExpenseBudget - spent);
+              const statusText = isOver
+                ? `Đã vượt ngân sách ${formatCurrency(diff, summary?.Currency)}`
+                : isWarning
+                ? `Sắp chạm hạn mức · còn ${formatCurrency(diff, summary?.Currency)}`
+                : `Còn lại ${formatCurrency(diff, summary?.Currency)}`;
+
+              return (
+                <View style={styles.budgetWrap}>
+                  <View style={styles.statsDivider} />
+                  <View style={commonStyles.rowBetween}>
+                    <Text style={styles.budgetHeaderLabel}>
+                      Ngân sách tháng ({Math.round(pct)}%)
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.budgetEditBtn}
+                      onPress={() => {
+                        haptics.light();
+                        setIsBudgetModalOpen(true);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Chỉnh sửa hạn mức ngân sách tháng"
+                      hitSlop={touchTarget.hitSlopSm}
+                    >
+                      <Text style={[styles.budgetLimitText, tabularNums]}>
+                        {formatCurrency(monthlyExpenseBudget, summary?.Currency)}
+                      </Text>
+                      <Edit3 color={colors.primary} size={13} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.budgetTrack}>
+                    <View
+                      style={[
+                        styles.budgetFill,
+                        { width: `${clampedPct}%`, backgroundColor: barColor },
+                      ]}
+                    />
+                  </View>
+
+                  <View style={[styles.budgetStatusPill, { backgroundColor: badgeBg }]}>
+                    {isOver || isWarning ? (
+                      <AlertTriangle color={barColor} size={14} />
+                    ) : (
+                      <CheckCircle2 color={barColor} size={14} />
+                    )}
+                    <Text style={[styles.budgetStatusText, tabularNums, { color: barColor }]}>
+                      {statusText}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })() : null}
           </View>
 
           {/* Accessible Category Distribution + Weekly Bar Chart */}
@@ -395,6 +483,11 @@ export const ExpenseDashboardScreen: React.FC = () => {
         onCreated={() => {
           loadData(true);
         }}
+      />
+
+      <MonthlyBudgetModal
+        visible={isBudgetModalOpen}
+        onClose={() => setIsBudgetModalOpen(false)}
       />
     </SafeAreaView>
   );
@@ -600,5 +693,50 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     paddingVertical: 16,
+  },
+  budgetWrap: {
+    marginTop: 4,
+  },
+  budgetHeaderLabel: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  budgetEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingLeft: 8,
+  },
+  budgetLimitText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  budgetTrack: {
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceLight,
+    overflow: 'hidden',
+    marginTop: 10,
+    marginBottom: 10,
+  },
+  budgetFill: {
+    height: '100%',
+    borderRadius: radii.pill,
+  },
+  budgetStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  budgetStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

@@ -67,4 +67,5 @@ export const API_CONFIG = {
   TOKEN_KEY: 'snaplife_jwt_token',
   REFRESH_TOKEN_KEY: 'snaplife_refresh_token',
   USER_INFO_KEY: 'snaplife_user_info',
+  LOCAL_SETTINGS_KEY: 'snaplife_local_settings',
 };

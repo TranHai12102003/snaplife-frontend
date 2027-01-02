@@ -52,7 +52,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Cho phép SnapLife lấy vị trí hiện tại để gắn địa điểm cho bài Snap và hiển thị trên bản đồ kỷ niệm."
+          "locationWhenInUsePermission": "Cho phép SnapLife lấy vị trí hiện tại để tự động gắn tên địa điểm cho bài Snap."
         }
       ],
       [

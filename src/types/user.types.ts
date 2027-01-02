@@ -72,3 +72,14 @@ export interface RelationshipActionResponse {
   Type?: number | null;
   Status?: number | null;
 }
+
+export interface UserSettingsVModel {
+  IsPrivate: boolean;
+  MonthlyExpenseBudget?: number | null;
+}
+
+export interface UpdateUserSettingsRequest {
+  IsPrivate?: boolean;
+  MonthlyExpenseBudget?: number | null;
+  ClearMonthlyExpenseBudget?: boolean;
+}
