@@ -7,6 +7,7 @@ import {
 } from '@react-navigation/native';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 import { AuthNavigator } from './AuthNavigator';
 import { MainNavigator, MainStackParamList } from './MainNavigator';
 import { InAppMessageBanner } from '../components/chat/InAppMessageBanner';
@@ -32,10 +33,14 @@ export const RootNavigator = () => {
   const token = useAuthStore((state) => state.token);
   const isLoading = useAuthStore((state) => state.isLoading);
   const initAuth = useAuthStore((state) => state.initAuth);
+  const inAppMessageBannerEnabled = useSettingsStore((state) => state.inAppMessageBannerEnabled);
+  const initLocalSettings = useSettingsStore((state) => state.initLocalSettings);
+  const fetchRemoteSettings = useSettingsStore((state) => state.fetchRemoteSettings);
 
   useEffect(() => {
+    initLocalSettings();
     initAuth();
-  }, [initAuth]);
+  }, [initAuth, initLocalSettings]);
 
   // Tear down real-time SignalR connection only on logout or unmount
   useEffect(() => {
@@ -52,8 +57,9 @@ export const RootNavigator = () => {
   useEffect(() => {
     if (isAuthenticated && token) {
       startChatSocket();
+      fetchRemoteSettings();
     }
-  }, [isAuthenticated, token]);
+  }, [isAuthenticated, token, fetchRemoteSettings]);
 
   // Re-sync conversations & reconnect when app returns to foreground
   useEffect(() => {
@@ -85,7 +91,7 @@ export const RootNavigator = () => {
         {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
       </NavigationContainer>
 
-      {isAuthenticated ? (
+      {isAuthenticated && inAppMessageBannerEnabled ? (
         <InAppMessageBanner
           onOpenConversation={(banner) => {
             if (navigationRef.isReady()) {

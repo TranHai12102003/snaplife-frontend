@@ -133,13 +133,13 @@ export const LocationPickerInput: React.FC<LocationPickerInputProps> = ({
         <View style={styles.coordChip}>
           <MapPin color={colors.primary} size={12} />
           <Text style={[styles.coordChipText, tabularNums]} numberOfLines={1}>
-            Đã gắn tọa độ bản đồ ({latitude.toFixed(4)}, {longitude.toFixed(4)})
+            Đã gắn tọa độ GPS ({latitude.toFixed(4)}, {longitude.toFixed(4)})
           </Text>
           <TouchableOpacity
             onPress={handleClearCoordinates}
             style={styles.coordClearBtn}
             accessibilityRole="button"
-            accessibilityLabel="Xóa tọa độ bản đồ"
+            accessibilityLabel="Xóa tọa độ GPS"
             hitSlop={touchTarget.hitSlopSm}
           >
             <X color={colors.textSecondary} size={13} />

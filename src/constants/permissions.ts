@@ -16,7 +16,6 @@ export const PERMISSION_FUNCTIONS = {
   EXPENSES: 'EXPENSES',
   FRIENDS: 'FRIENDS',
   FILES: 'FILES',
-  SQUADS: 'SQUADS',
   CHAT: 'CHAT',
 } as const;
 
@@ -34,20 +33,6 @@ export const ACTION_BITS = {
   APPROVE: 64,      // 1 << 6
   IMPORT_EXPORT: 128,// 1 << 7
   LOCK: 256,        // 1 << 8
-} as const;
-
-export const GROUP_ACTION_BITS = {
-  NONE: 0,
-  VIEW_GROUP: 1,
-  POST_SNAP: 2,
-  CREATE_BILL: 4,
-  MANAGE_ALL_BILLS: 8,
-  INVITE_MEMBERS: 16,
-  EDIT_GROUP_INFO: 32,
-  REMOVE_MEMBERS: 64,
-  MANAGE_ADMINS: 128,
-  DELETE_GROUP: 256,
-  MANAGE_FUND: 512,
 } as const;
 
 export const PERMISSION_ERROR_CODES = {

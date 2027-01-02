@@ -13,6 +13,7 @@ import {
 import { getStorageItem, removeStorageItem, setStorageItem } from '../utils/storage';
 import { useChatStore } from './useChatStore';
 import { useExpenseStore } from './useExpenseStore';
+import { useSettingsStore } from './useSettingsStore';
 
 interface AuthState {
   token: string | null;
@@ -146,6 +147,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
     useChatStore.getState().reset();
     useExpenseStore.getState().reset();
+    useSettingsStore.getState().resetRemoteSettings();
 
     set({
       token: null,

@@ -6,6 +6,8 @@ import {
   RegisterResponse,
   RefreshTokenRequest,
   LogoutRequest,
+  ChangePasswordRequest,
+  DeactivateAccountRequest,
   MeVModel,
 } from '../types/auth.types';
 import { ResponseResult } from '../types/common.types';
@@ -28,6 +30,16 @@ export const authApi = {
 
   logout: async (data?: LogoutRequest): Promise<ResponseResult> => {
     const response = await apiClient.post<ResponseResult>('/api/Auth/Logout', data ?? {});
+    return response.data;
+  },
+
+  changePassword: async (data: ChangePasswordRequest): Promise<LoginResponse> => {
+    const response = await apiClient.post<LoginResponse>('/api/Auth/ChangePassword', data);
+    return response.data;
+  },
+
+  deactivateAccount: async (data: DeactivateAccountRequest): Promise<ResponseResult> => {
+    const response = await apiClient.post<ResponseResult>('/api/Auth/DeactivateAccount', data);
     return response.data;
   },
 

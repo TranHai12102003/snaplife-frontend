@@ -48,7 +48,6 @@ export interface PostDetailVModel {
   ExpenseCategoryId?: number;
   ExpenseCategoryName?: string;
   ShowAmountToFriends: boolean;
-  GroupId?: number;
   LikeCount: number;
   CommentCount: number;
   ShareCount: number;
@@ -92,7 +91,6 @@ export interface PostCreateRequest {
   FoodName?: string;
   ExpenseCategoryId?: number;
   ShowAmountToFriends?: boolean;
-  GroupId?: number;
 }
 
 export interface PostUpdateRequest {
@@ -114,7 +112,6 @@ export interface PostUpdateRequest {
 export interface PostFilterParams extends BaseFilterParams {
   AuthorId?: string;
   IsExpenseOnly?: boolean;
-  GroupId?: number;
   ExpenseCategoryId?: number;
   MinAmount?: number;
   MaxAmount?: number;

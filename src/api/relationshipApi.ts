@@ -59,4 +59,14 @@ export const relationshipApi = {
     );
     return response.data;
   },
+
+  getBlockedUsers: async (
+    params?: BaseFilterParams
+  ): Promise<PaginationModel<UserSummaryVModel>> => {
+    const response = await apiClient.get<PaginationModel<UserSummaryVModel>>(
+      '/api/Relationship/BlockedUsers',
+      { params }
+    );
+    return response.data;
+  },
 };

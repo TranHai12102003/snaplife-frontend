@@ -4,6 +4,8 @@ import {
   UpdateProfileRequest,
   UserSummaryVModel,
   UserSearchFilterVModel,
+  UserSettingsVModel,
+  UpdateUserSettingsRequest,
 } from '../types/user.types';
 import { PaginationModel, ResponseResult } from '../types/common.types';
 
@@ -31,6 +33,21 @@ export const userApi = {
     const response = await apiClient.get<PaginationModel<UserSummaryVModel>>(
       '/api/User/Search',
       { params }
+    );
+    return response.data;
+  },
+
+  getSettings: async (): Promise<ResponseResult<UserSettingsVModel>> => {
+    const response = await apiClient.get<ResponseResult<UserSettingsVModel>>('/api/User/Settings');
+    return response.data;
+  },
+
+  updateSettings: async (
+    payload: UpdateUserSettingsRequest
+  ): Promise<ResponseResult<UserSettingsVModel>> => {
+    const response = await apiClient.put<ResponseResult<UserSettingsVModel>>(
+      '/api/User/Settings',
+      payload
     );
     return response.data;
   },

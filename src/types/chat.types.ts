@@ -2,7 +2,6 @@ import { UserSummaryVModel } from './user.types';
 
 export enum ConversationType {
   Direct = 1,
-  Group = 2,
 }
 
 export enum MessageType {
@@ -58,7 +57,6 @@ export interface ChatMessageVModel {
 export interface ConversationSummaryVModel {
   Id: number;
   Type: ConversationType;
-  GroupId?: number | null;
   OtherUser?: UserSummaryVModel | null;
   LastMessageId?: number | null;
   LastMessagePreview?: string | null;
